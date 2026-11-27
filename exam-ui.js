@@ -1,0 +1,835 @@
+/* ==========================================================================
+   Exam tab UI: library, setup, runner, result, importer, question manager.
+   Needs exams.js (qb*) and, at call time, helpers from app.js (esc).
+   All state is held in `qui` / `qb`, so renderExam() can run at any moment.
+   ========================================================================== */
+const Q_SAMPLE = `1. A shopkeeper sells an article at 20% profit. If the cost price is 500 taka, the selling price is?
+A) 550
+B) 600
+C) 650
+D) 700
+Ans: B
+Exp: 500 x 1.2 = 600
+
+2. Choose the correct synonym of "abundant".
+A) scarce  B) plentiful  C) rare  D) tiny
+Ans: B`;
+
+const qui = {
+  screen: "library", subj: null, sel: [],
+  setup: { count: 0, shuffleQ: true, shuffleO: false, mode: "exam", mins: 0, filter: "all" },
+  result: null, rf: "all",
+  imp: { subjectId: "", topicId: "", newTopic: "", text: "", key: "", keyOpen: false, keepDup: false, fix: {} },
+  manage: { topicId: null, editing: null, from: "library" },
+  bank: { subj: null, topicId: null, filter: "all" },
+  flash: "", flashBad: false, impMode: "merge",
+};
+
+/* ---------- small helpers ---------- */
+const qL = (i) => QB_LETTERS[i] || "?";
+const qPlural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+function qFmt(sec) {
+  const s = Math.max(0, Math.floor(sec)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  const p = (n) => String(n).padStart(2, "0");
+  return h ? `${h}:${p(m)}:${p(x)}` : `${p(m)}:${p(x)}`;
+}
+function qColor(id) {
+  if (id === "math") return { c: "var(--blue)", on: "var(--on-blue)" };
+  if (id === "eng") return { c: "var(--red)", on: "var(--on-red)" };
+  if (id === "it") return { c: "var(--it)", on: "var(--on-it)" };
+  return { c: "var(--ink)", on: "var(--paper)" };
+}
+function qTopicName(id) { const t = qbTopic(id); return t ? t.name : "(deleted subtopic)"; }
+function qFlash(msg, bad) { qui.flash = msg; qui.flashBad = !!bad; }
+function qDownload(name, text, type) {
+  const b = new Blob([text], { type: type || "text/plain" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(b); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+}
+const qDay = () => new Date().toISOString().slice(0, 10);
+
+/* ---------- LIBRARY ---------- */
+function qTopicRow(t, col) {
+  const st = qbTopicStats(t.id), on = qui.sel.includes(t.id), id = esc(t.id);
+  return `<div class="q-topic ${on ? "on" : ""}" style="--c:${col.c}">
+    <button class="q-chk" data-q="tog:${id}" aria-pressed="${on}" aria-label="Select ${esc(t.name)}"><span class="bx"><svg viewBox="0 0 30 30"><path d="M6 17l7 7L25 5"/></svg></span></button>
+    <div class="q-tmain">
+      <button class="q-tname" data-q="tog:${id}">${esc(t.name)}</button>
+      <span class="q-tmeta">${qPlural(st.n, "question")}${st.acc != null ? ` · ${st.acc}% correct so far` : ""}</span>
+    </div>
+    <div class="q-tacts">
+      <button class="q-link" data-q="add:${id}">Add</button>
+      <button class="q-link" data-q="manage:${id}">Manage</button>
+      <button class="q-link" data-q="rename:${id}">Rename</button>
+      <button class="q-link" data-q="deltopic:${id}">Delete</button>
+    </div>
+  </div>`;
+}
+function qLibrary() {
+  if (!qbSubject(qui.subj)) qui.subj = qb.subjects[0] ? qb.subjects[0].id : null;
+  const subj = qbSubject(qui.subj);
+  const col = qColor(qui.subj);
+  const topics = subj ? qbTopicsOf(subj.id) : [];
+  const subjQ = topics.reduce((n, t) => n + qbQuestionsOf(t.id).length, 0);
+  const selQ = qui.sel.reduce((n, id) => n + qbQuestionsOf(id).length, 0);
+  const act = qb.active;
+  const resume = act ? `
+    <div class="q-resume">
+      <div><span class="eyebrow">Exam in progress</span><b>${act.items.filter((x) => x.pick != null).length} of ${act.items.length} answered</b></div>
+      <div class="q-btns"><button class="btn sm" data-q="resume">Resume</button><button class="btn sm ghost" data-q="discard">Discard</button></div>
+    </div>` : "";
+  const tabs = qb.subjects.map((s) => `<button data-q="subj:${esc(s.id)}" class="${s.id === qui.subj ? "on" : ""}">${esc(s.name)}</button>`).join("");
+  const hist = qb.attempts.slice(0, 6).map((a) => {
+    const d = new Date(a.date);
+    return `<button class="q-hist" data-q="review:${esc(a.id)}">
+      <span class="d">${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}<small>${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</small></span>
+      <span class="t">${esc(a.topicIds.map(qTopicName).join(" + "))}<small>${a.mode === "practice" ? "Practice" : "Exam"} · ${qFmt(a.secs)}</small></span>
+      <span class="s">${a.correct}/${a.total}<small>${a.total ? Math.round((100 * a.correct) / a.total) : 0}%</small></span>
+    </button>`;
+  }).join("");
+
+  return `
+  <div class="sec-head">
+    <h2>The <em>Exam</em></h2>
+    <p class="lede">Your own question bank. Tick one or more subtopics, set up a paper, and sit it here. Paste questions in once; they stay in this browser.</p>
+  </div>
+  ${resume}
+  <div class="toolbar">
+    <div class="seg">${tabs}</div>
+    <button class="btn sm ghost" data-q="addsubj">+ Subject</button>
+    <div class="legend">
+      <button class="btn sm" data-q="addq">Add questions</button>
+      <button class="btn sm ghost" data-q="bank">Questions Management</button>
+    </div>
+  </div>
+  ${subj ? `
+  <div class="q-subhead" style="--c:${col.c}">
+    <div><h3>${esc(subj.name)}</h3><span class="eyebrow">${qPlural(topics.length, "subtopic")} · ${qPlural(subjQ, "question")}</span></div>
+    <div class="q-subacts">
+      ${topics.length ? `<button class="q-link" data-q="selall">Select all</button>` : `<button class="q-link" data-q="delsubj:${esc(subj.id)}">Delete subject</button>`}
+    </div>
+  </div>
+  <div class="q-topics">
+    ${topics.length ? topics.map((t) => qTopicRow(t, col)).join("") : `<div class="q-empty">No subtopics in ${esc(subj.name)} yet. Add the first one below, then paste questions into it.</div>`}
+  </div>
+  <div class="q-newtopic">
+    <input id="qNewTopic" placeholder="New subtopic, e.g. Percentage" maxlength="80" autocomplete="off" />
+    <button class="btn sm" data-q="newtopic">Add subtopic</button>
+  </div>` : `<div class="q-empty">No subjects. Add one to begin.</div>`}
+  ${qb.questions.length ? "" : `
+  <div class="q-start">
+    <span class="eyebrow">How it works</span>
+    <ol><li>Add a subtopic (for example Percentage).</li><li>Press <b>Add</b> on it and paste your questions. A live preview shows what was understood.</li><li>Tick one or more subtopics and press <b>Set up exam</b>.</li></ol>
+  </div>`}
+  ${hist ? `<section class="q-section"><div class="eyebrow">Recent attempts</div><div class="q-hists">${hist}</div></section>` : ""}
+  ${qui.sel.length ? `
+  <div class="q-bar">
+    <span><b>${qPlural(qui.sel.length, "subtopic")}</b> selected · <b>${qPlural(selQ, "question")}</b></span>
+    <span class="q-bar-r"><button class="q-link inv" data-q="clear">Clear</button><button class="btn" data-q="setup" ${selQ ? "" : "disabled"}>Set up exam</button></span>
+  </div>` : ""}`;
+}
+
+/* ---------- SETUP ---------- */
+function qSeg(key, opts) {
+  const cur = String(qui.setup[key] === true ? "1" : qui.setup[key] === false ? "0" : qui.setup[key]);
+  return `<div class="seg">${opts.map(([v, l]) => `<button data-q="set:${key}:${v}" class="${String(v) === cur ? "on" : ""}">${l}</button>`).join("")}</div>`;
+}
+function qSetup() {
+  const st = qui.setup, pc = qbPoolCounts(qui.sel);
+  const avail = st.filter === "unseen" ? pc.unseen : st.filter === "wrong" ? pc.wrong : pc.all;
+  const n = st.count ? Math.min(st.count, avail) : avail;
+  const chips = qui.sel.map((id) => { const t = qbTopic(id); return `<span class="q-chip" style="--c:${qColor(t ? t.subjectId : "").c}">${esc(qTopicName(id))} <small>${qbQuestionsOf(id).length}</small></span>`; }).join("");
+  const row = (title, hint, ctl) => `<div class="q-srow"><div><b>${title}</b><span>${hint}</span></div>${ctl}</div>`;
+  return `
+  <div class="sec-head">
+    <h2>Set up the <em>paper</em></h2>
+    <p class="lede">Questions from every ticked subtopic are pooled into one paper.</p>
+  </div>
+  <div class="q-chips">${chips}</div>
+  <div class="q-setup">
+    ${row("Mode", "Exam shows the score at the end. Practice shows the answer after each question.", qSeg("mode", [["exam", "Exam"], ["practice", "Practice"]]))}
+    ${row("Questions", `${avail} available with this filter.`, qSeg("count", [[20, "20"], [30, "30"], [50, "50"], [0, "All"]]))}
+    ${row("Which questions", `All ${pc.all} · never seen ${pc.unseen} · last time wrong ${pc.wrong}`, qSeg("filter", [["all", "All"], ["unseen", "Unseen"], ["wrong", "Wrong before"]]))}
+    ${row("Time limit", "The paper is submitted automatically when time runs out.", qSeg("mins", [[0, "Off"], [10, "10 min"], [20, "20 min"], [30, "30 min"], [60, "60 min"]]))}
+    ${row("Shuffle questions", "Random order instead of the order you added them.", qSeg("shuffleQ", [[0, "Off"], [1, "On"]]))}
+    ${row("Shuffle options", "Mixes A to D so you learn the answer, not the position.", qSeg("shuffleO", [[0, "Off"], [1, "On"]]))}
+  </div>
+  <div class="q-foot">
+    <button class="btn ghost" data-q="back">Back</button>
+    <button class="btn" data-q="start" ${n ? "" : "disabled"}>Start with ${qPlural(n, "question")}</button>
+  </div>`;
+}
+
+/* ---------- RUNNER ---------- */
+function qRun() {
+  const s = qb.active, n = s.items.length, it = s.items[s.cur];
+  const practice = s.mode === "practice", locked = practice && it.pick != null;
+  const answered = s.items.filter((x) => x.pick != null).length;
+  const timer = s.endAt ? qFmt((s.endAt - Date.now()) / 1000) : qFmt((Date.now() - s.startedAt) / 1000);
+  const topics = [...new Set(s.items.map((x) => qTopicName(x.topicId)))].join(" + ");
+  const opts = it.opts.map((o, j) => {
+    let cls = "";
+    if (locked) { if (j === it.ans) cls = "right"; else if (j === it.pick) cls = "wrong"; }
+    else if (it.pick === j) cls = "sel";
+    return `<button class="q-opt ${cls}" data-q="pick:${j}" ${locked ? "disabled" : ""}><span class="k">${qL(j)}</span><span class="t">${esc(o)}</span></button>`;
+  }).join("");
+  const fb = locked ? `<div class="q-fb ${it.pick === it.ans ? "ok" : "bad"}"><b>${it.pick === it.ans ? "Correct." : `Not quite. The answer is ${qL(it.ans)}.`}</b>${it.exp ? `<p>${esc(it.exp)}</p>` : ""}</div>` : "";
+  const pal = s.items.map((x, i) => {
+    let c = "";
+    if (practice && x.pick != null) c = x.pick === x.ans ? "right" : "wrong"; else if (x.pick != null) c = "done";
+    return `<button class="q-pn ${c} ${i === s.cur ? "cur" : ""} ${x.flag ? "flg" : ""}" data-q="goto:${i}" aria-label="Question ${i + 1}">${i + 1}</button>`;
+  }).join("");
+  const last = s.cur === n - 1;
+  return `
+  <div class="q-top">
+    <div><span class="eyebrow">${practice ? "Practice" : "Exam"} · ${esc(topics)}</span><div class="q-prog">Question <b>${s.cur + 1}</b> of ${n} <small>· ${answered} answered</small></div></div>
+    <div class="q-top-r"><span class="q-timer" id="qTimer">${timer}</span><button class="btn sm" data-q="submit">Submit</button></div>
+  </div>
+  <div class="q-run">
+    <div class="q-card">
+      <div class="q-qno">${qPad2(s.cur + 1)}</div>
+      <p class="q-text">${esc(it.q)}</p>
+      <div class="q-opts">${opts}</div>
+      ${fb}
+      <div class="q-nav">
+        <button class="btn ghost" data-q="prev" ${s.cur === 0 ? "disabled" : ""}>Previous</button>
+        <button class="btn ghost ${it.flag ? "flagged" : ""}" data-q="flag">${it.flag ? "Flagged" : "Flag for review"}</button>
+        ${last ? `<button class="btn" data-q="submit">Submit</button>` : `<button class="btn" data-q="next">Next</button>`}
+      </div>
+      <p class="q-keys">Keys: A to D answer · arrows move · F flags</p>
+    </div>
+    <aside class="q-side">
+      <div class="eyebrow">Questions</div>
+      <div class="q-pal">${pal}</div>
+      <div class="q-leg"><span><i class="done"></i>Answered</span><span><i class="flg"></i>Flagged</span><span><i class="cur"></i>Here</span></div>
+    </aside>
+  </div>`;
+}
+const qPad2 = (n) => String(n).padStart(2, "0");
+
+let qTickH = null;
+function qTick() {
+  const s = qb.active;
+  if (!s) { clearInterval(qTickH); qTickH = null; return; }
+  const el = document.getElementById("qTimer");
+  if (s.endAt) {
+    const left = Math.ceil((s.endAt - Date.now()) / 1000);
+    if (el) { el.textContent = qFmt(Math.max(0, left)); el.classList.toggle("low", left <= 60); }
+    if (left <= 0) qFinishRun(true);
+  } else if (el) el.textContent = qFmt((Date.now() - s.startedAt) / 1000);
+}
+function qEnsureTick() { if (qb.active && !qTickH) qTickH = setInterval(qTick, 1000); }
+function qFinishRun(auto) {
+  if (!qb.active) return;
+  qui.result = qbFinish(qb.active);
+  qui.rf = "all";
+  qui.screen = "result";
+  if (qTickH) { clearInterval(qTickH); qTickH = null; }
+  if (auto) qFlash("Time is up. Your paper was submitted.");
+  renderExam();
+  window.scrollTo({ top: 0 });
+}
+function qPick(j) {
+  const s = qb.active; if (!s) return;
+  const it = s.items[s.cur];
+  if (!it || j >= it.opts.length) return;
+  if (s.mode === "practice" && it.pick != null) return;
+  it.pick = it.pick === j ? null : j;
+  qbSave(); renderExam();
+}
+function qGoto(i) {
+  const s = qb.active; if (!s) return;
+  s.cur = Math.max(0, Math.min(s.items.length - 1, i));
+  qbSave(); renderExam();
+}
+function qFlag() {
+  const s = qb.active; if (!s) return;
+  s.items[s.cur].flag = !s.items[s.cur].flag;
+  qbSave(); renderExam();
+}
+function qSubmit() {
+  const s = qb.active; if (!s) return;
+  const left = s.items.filter((x) => x.pick == null).length;
+  const fl = s.items.filter((x) => x.flag).length;
+  const msg = left || fl ? `${left ? qPlural(left, "question") + " unanswered" : ""}${left && fl ? " and " : ""}${fl ? qPlural(fl, "question") + " flagged" : ""}. Submit anyway?` : "Submit your paper?";
+  if (confirm(msg)) qFinishRun(false);
+}
+
+/* ---------- RESULT ---------- */
+function qReviewItem(it, i) {
+  const status = it.pick == null ? "skip" : it.pick === it.ans ? "right" : "wrong";
+  const label = status === "right" ? "Correct" : status === "wrong" ? "Wrong" : "Skipped";
+  return `<article class="q-rv ${status}">
+    <header><span class="no">${qPad2(i + 1)}</span><span class="q-st ${status}">${label}</span>${it.flag ? `<span class="q-st flg">Flagged</span>` : ""}<span class="tp">${esc(qTopicName(it.topicId))}</span></header>
+    <p class="qt">${esc(it.q)}</p>
+    <ol class="q-ro">${it.opts.map((o, j) => {
+      const tag = j === it.ans && j === it.pick ? "Correct, your answer" : j === it.ans ? "Correct" : j === it.pick ? "Your answer" : "";
+      return `<li class="${j === it.ans ? "ok" : ""} ${j === it.pick && j !== it.ans ? "bad" : ""}"><span class="k">${qL(j)}</span><span class="t">${esc(o)}</span><em>${tag}</em></li>`;
+    }).join("")}</ol>
+    ${it.exp ? `<div class="q-exp"><span class="eyebrow">Explanation</span><p>${esc(it.exp)}</p></div>` : ""}
+  </article>`;
+}
+function qResult() {
+  const a = qui.result, sc = qbScore(a.items);
+  const redo = a.items.filter((x) => x.pick !== x.ans).length;
+  const f = qui.rf;
+  const list = a.items.map((it, i) => ({ it, i })).filter(({ it }) =>
+    f === "wrong" ? it.pick != null && it.pick !== it.ans : f === "skip" ? it.pick == null : f === "flag" ? it.flag : true);
+  const bars = Object.keys(sc.byTopic).map((tid) => {
+    const b = sc.byTopic[tid];
+    return `<div class="q-bt"><span class="nm">${esc(qTopicName(tid))}</span><span class="bar"><i style="width:${b.total ? (100 * b.correct) / b.total : 0}%"></i></span><span class="v">${b.correct}/${b.total}</span></div>`;
+  }).join("");
+  const seg = [["all", "All"], ["wrong", "Wrong"], ["skip", "Skipped"], ["flag", "Flagged"]]
+    .map(([k, l]) => `<button data-q="rf:${k}" class="${f === k ? "on" : ""}">${l}</button>`).join("");
+  return `
+  <div class="sec-head">
+    <h2>The <em>result</em></h2>
+    <p class="lede">${new Date(a.date).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })} · ${a.mode === "practice" ? "Practice" : "Exam"} · ${qFmt(a.secs)}</p>
+  </div>
+  <div class="q-resulthead">
+    <div class="q-score">${sc.correct}<small>/ ${sc.total}</small></div>
+    <dl class="dl">
+      <div class="row"><dt class="eyebrow">Score</dt><dd>${sc.pct}<small>%</small></dd></div>
+      <div class="row"><dt class="eyebrow">Wrong</dt><dd>${sc.wrong}</dd></div>
+      <div class="row"><dt class="eyebrow">Skipped</dt><dd>${sc.skipped}</dd></div>
+    </dl>
+  </div>
+  <div class="q-bts">${bars}</div>
+  <div class="q-foot left">
+    <button class="btn" data-q="retry" ${redo ? "" : "disabled"}>Retry ${redo ? qPlural(redo, "missed question") : "wrong only"}</button>
+    <button class="btn ghost" data-q="newexam">Back to library</button>
+    ${sc.wrong ? `<button class="btn ghost" type="button" data-view="arena">See Mistake Arena (${qbOpenCount()} open)</button>` : ""}
+  </div>
+  <div class="toolbar" style="margin-top:36px"><div class="seg">${seg}</div></div>
+  <div class="q-reviews">${list.length ? list.map(({ it, i }) => qReviewItem(it, i)).join("") : `<div class="q-empty">Nothing in this filter.</div>`}</div>`;
+}
+
+/* ---------- IMPORTER ---------- */
+function qImpAnalyze() {
+  const im = qui.imp;
+  const topicId = im.topicId && im.topicId !== "__new__" ? im.topicId : null;
+  const items = qbParse(im.text, im.key);
+  qbMarkDuplicates(items, topicId);
+  items.forEach((it) => {
+    const f = im.fix[qbNorm(it.q)];
+    if (f !== undefined && f < it.opts.length) { it.ans = f; qbValidate(it); it.fixed = true; }
+  });
+  const save = items.filter((it) => it.ok && (!it.dup || im.keepDup));
+  return {
+    items, save,
+    ready: items.filter((it) => it.ok && !it.dup).length,
+    bad: items.filter((it) => !it.ok).length,
+    dup: items.filter((it) => it.ok && it.dup).length,
+  };
+}
+function qPreviewHTML() {
+  const im = qui.imp;
+  if (!im.text.trim()) return `<div class="q-pv-empty">The preview appears here as you paste.</div>`;
+  const a = qImpAnalyze();
+  if (!a.items.length) return `<div class="q-pv-empty">Nothing recognised yet. Each question needs options like <b>A) text</b> and an <b>Ans: B</b> line, or paste an answer key below.</div>`;
+  const shown = a.items.slice(0, 300);
+  return `
+  <div class="q-pv-head">
+    <div><b>${a.items.length}</b> found · <b>${a.ready}</b> ready${a.bad ? ` · <span class="r">${a.bad} need attention</span>` : ""}${a.dup ? ` · ${a.dup} duplicate` : ""}</div>
+    ${a.dup ? `<label class="q-check"><input type="checkbox" data-qin="imp.keepDup" ${im.keepDup ? "checked" : ""}> Keep duplicates</label>` : ""}
+    <button class="btn" data-q="impsave" ${a.save.length ? "" : "disabled"}>Save ${qPlural(a.save.length, "question")}</button>
+  </div>
+  ${a.bad ? `<p class="q-pv-tip">Tip: click an option on a flagged card to mark it as the correct answer.</p>` : ""}
+  <div class="q-pvs">${shown.map((it, i) => {
+    const cls = !it.ok ? "bad" : it.dup ? "dup" : "ok";
+    const status = !it.ok ? it.issues.join(" · ") : it.dup ? "Duplicate" : it.fixed ? "Ready (answer set by you)" : "Ready";
+    return `<article class="q-pv ${cls}">
+      <header><span class="no">${it.num != null ? it.num : i + 1}</span><span class="st">${esc(status)}</span></header>
+      <p class="qt">${esc(it.q) || "<em>(no question text)</em>"}</p>
+      <ol>${it.opts.map((o, j) => `<li><button type="button" class="${j === it.ans ? "ok" : ""}" data-q="fix:${i}:${j}" title="Mark as correct answer"><span class="k">${qL(j)}</span><span class="t">${esc(o) || "<em>(empty)</em>"}</span></button></li>`).join("")}</ol>
+      ${it.exp ? `<p class="ex">${esc(it.exp)}</p>` : ""}
+    </article>`;
+  }).join("")}${a.items.length > shown.length ? `<p class="q-pv-tip">Showing the first ${shown.length}. All ${a.items.length} are checked when you save.</p>` : ""}</div>`;
+}
+let qPvTimer = null;
+function qPreviewRefresh() {
+  const el = document.getElementById("qPreview");
+  if (el) el.innerHTML = qPreviewHTML();
+}
+function qPreviewSoon() { clearTimeout(qPvTimer); qPvTimer = setTimeout(qPreviewRefresh, 140); }
+function qImport() {
+  const im = qui.imp;
+  if (!qb.subjects.length) return `<div class="q-empty">Add a subject first.</div><div class="q-foot left"><button class="btn ghost" data-q="back">Back</button></div>`;
+  if (!qbSubject(im.subjectId)) im.subjectId = qbSubject(qui.subj) ? qui.subj : qb.subjects[0].id;
+  const topics = qbTopicsOf(im.subjectId);
+  if (im.topicId !== "__new__" && !topics.some((t) => t.id === im.topicId)) im.topicId = topics[0] ? topics[0].id : "__new__";
+  const isNew = im.topicId === "__new__";
+  return `
+  <div class="sec-head">
+    <h2>Add <em>questions</em></h2>
+    <p class="lede">Paste plain text. Each question is a block with options and an answer line. Check the preview, then save.</p>
+  </div>
+  <div class="q-imp">
+    <div class="q-imp-in">
+      <div class="q-pick">
+        <label class="field"><span class="eyebrow">Subject</span><select data-qin="imp.subjectId">${qb.subjects.map((s) => `<option value="${esc(s.id)}" ${s.id === im.subjectId ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
+        <label class="field"><span class="eyebrow">Subtopic</span><select data-qin="imp.topicId">${topics.map((t) => `<option value="${esc(t.id)}" ${t.id === im.topicId ? "selected" : ""}>${esc(t.name)}</option>`).join("")}<option value="__new__" ${isNew ? "selected" : ""}>+ New subtopic…</option></select></label>
+      </div>
+      ${isNew ? `<label class="field"><span class="eyebrow">New subtopic name</span><input id="qNewName" data-qin="imp.newTopic" value="${esc(im.newTopic)}" placeholder="e.g. Percentage" maxlength="80" autocomplete="off" /></label>` : ""}
+      <label class="field"><span class="eyebrow">Questions</span>
+        <textarea id="qText" class="q-ta" data-qin="imp.text" spellcheck="false" placeholder="1. Question text&#10;A) option&#10;B) option&#10;C) option&#10;D) option&#10;Ans: B&#10;Exp: optional explanation">${esc(im.text)}</textarea>
+      </label>
+      <div class="q-keybar">
+        <button type="button" class="q-link" data-q="keytoggle">${im.keyOpen ? "Hide answer key" : "Add a separate answer key"}</button>
+        <button type="button" class="q-link" data-q="example">Insert example</button>
+        <button type="button" class="q-link" data-q="impclear">Clear</button>
+      </div>
+      ${im.keyOpen ? `<label class="field"><span class="eyebrow">Answer key (optional)</span><textarea id="qKey" class="q-ta short" data-qin="imp.key" spellcheck="false" placeholder="1-B 2-C 3-A 4-D&#10;or one per line: 1. B">${esc(im.key)}</textarea></label>` : ""}
+      <details class="q-help">
+        <summary>Paste format guide</summary>
+        <pre>1. Question text
+A) option
+B) option
+C) option
+D) option
+Ans: B
+Exp: optional explanation
+
+2. Options can sit on one line
+A) one  B) two  C) three  D) four
+Ans: C</pre>
+        <ul>
+          <li>Numbers: <code>1.</code> <code>1)</code> <code>Q1.</code> or none at all, with a blank line between questions.</li>
+          <li>Option labels: <code>A)</code> <code>(a)</code> <code>a.</code> or Bengali <code>ক) খ) গ) ঘ)</code>. Use letters, not 1 to 4.</li>
+          <li>Answer: <code>Ans: B</code>, <code>Answer: B</code>, <code>উত্তর: খ</code>, or the option text itself.</li>
+          <li>Answers in a PDF key at the end? Use "Add a separate answer key" and paste <code>1-B 2-C 3-A</code>.</li>
+        </ul>
+      </details>
+    </div>
+    <div class="q-imp-out" id="qPreview"></div>
+  </div>
+  <div class="q-foot left"><button class="btn ghost" data-q="back">Back to library</button></div>`;
+}
+
+/* ---------- MANAGE ---------- */
+function qBank() {
+  const b = qui.bank;
+  if (!qbSubject(b.subj)) b.subj = qb.subjects[0] ? qb.subjects[0].id : null;
+  if (b.topicId && !qbTopic(b.topicId)) b.topicId = null;
+  const total = qb.questions.length;
+  const noExp = qb.questions.filter((q) => !(q.exp || "").trim()).length;
+  const tabs = qb.subjects.map((s) => `<button data-q="banksubj:${esc(s.id)}" class="${s.id === b.subj ? "on" : ""}">${esc(s.name)}</button>`).join("");
+  const topics = b.subj ? qbTopicsOf(b.subj) : [];
+  const topic = b.topicId ? qbTopic(b.topicId) : null;
+  let list = topic ? qbQuestionsOf(topic.id) : b.filter === "noexp" ? qb.questions.filter((q) => !(q.exp || "").trim()) : [];
+  if (topic && b.filter === "noexp") list = list.filter((q) => !(q.exp || "").trim());
+  const col = qColor(topic ? topic.subjectId : b.subj);
+  const filt = [["all", "All"], ["noexp", "Missing explanation"]]
+    .map(([k, l]) => `<button data-q="bankf:${k}" class="${b.filter === k ? "on" : ""}">${l}${k === "noexp" && noExp ? ` (${noExp})` : ""}</button>`).join("");
+
+  const rows = list.map((q, i) => {
+    if (qui.manage.editing === q.id) return `<article class="q-mrow"><div class="no">${qPad2(i + 1)}</div>${qEditForm(q)}</article>`;
+    const t = qbTopic(q.topicId), s = t && qbSubject(t.subjectId);
+    const st = qb.stats[q.id];
+    const miss = !(q.exp || "").trim();
+    return `<article class="q-mrow ${miss ? "miss-exp" : ""}">
+      <div class="no">${qPad2(i + 1)}</div>
+      <div class="body">
+        <p class="qt">${esc(q.q)}</p>
+        <ol class="q-ro">${q.opts.map((o, j) => `<li class="${j === q.ans ? "ok" : ""}"><span class="k">${qL(j)}</span><span class="t">${esc(o)}</span></li>`).join("")}</ol>
+        ${q.exp ? `<p class="ex">${esc(q.exp)}</p>` : `<p class="ex miss">No explanation yet.</p>`}
+        <span class="q-tmeta">${topic ? "" : `${esc(s ? s.name : "")} · ${esc(t ? t.name : "")} · `}${st && st.seen ? `Seen ${st.seen}× · ${st.right || 0} right, ${st.wrong || 0} wrong` : "Not attempted yet"}</span>
+      </div>
+      <div class="q-tacts"><button class="q-link" data-q="editq:${esc(q.id)}">${miss ? "Add explanation" : "Edit"}</button><button class="q-link" data-q="delq:${esc(q.id)}">Delete</button></div>
+    </article>`;
+  }).join("");
+
+  return `
+  <div class="sec-head">
+    <h2>Questions <em>Management</em></h2>
+    <p class="lede">Backup the bank, browse every question, and fill in explanations. The Exam tab stays for picking a paper and sitting it.</p>
+  </div>
+  <div class="toolbar">
+    <button class="btn sm ghost" data-q="back">Back to Exam</button>
+    <button class="btn sm" data-q="addq">Add questions</button>
+  </div>
+  <div class="stats q-bank-stats">
+    <div class="stat"><span class="eyebrow">Questions</span><b>${total}</b><p>${qPlural(qb.topics.length, "subtopic")} across ${qPlural(qb.subjects.length, "subject")}</p></div>
+    <div class="stat"><span class="eyebrow">With explanation</span><b>${total - noExp}</b><p>${total ? Math.round((100 * (total - noExp)) / total) : 0}% of the bank</p></div>
+    <div class="stat"><span class="eyebrow">Missing explanation</span><b>${noExp}</b><p>${noExp ? "Add them below — they help after a wrong answer" : "Every question has one"}</p></div>
+  </div>
+  <section class="q-section q-backup">
+    <div class="eyebrow">Backup</div>
+    <p class="meta">Questions live in this browser only. Export a file now and then, and import it on another device.</p>
+    <div class="q-btns">
+      <button class="btn sm ghost" data-q="export">Export JSON</button>
+      <button class="btn sm ghost" data-q="impfile:merge">Import (merge)</button>
+      <button class="btn sm ghost" data-q="impfile:replace">Import (replace all)</button>
+      <input type="file" id="qFile" accept=".json,application/json" hidden />
+    </div>
+  </section>
+  <section class="q-section">
+    <div class="eyebrow">Browse and edit</div>
+    <div class="toolbar" style="margin-top:14px">
+      <div class="seg">${tabs || `<span class="meta">No subjects yet.</span>`}</div>
+      <div class="seg">${filt}</div>
+    </div>
+    ${b.filter === "noexp" && !topic ? `
+      <div class="q-mlist" style="margin-top:8px">${list.length ? rows : `<div class="q-empty">Every question already has an explanation.</div>`}</div>
+    ` : `
+      <div class="q-topics" style="margin-top:8px">
+        ${topics.length ? topics.map((t) => {
+          const n = qbQuestionsOf(t.id).length;
+          const miss = qbQuestionsOf(t.id).filter((q) => !(q.exp || "").trim()).length;
+          const on = b.topicId === t.id;
+          return `<div class="q-topic ${on ? "on" : ""}" style="--c:${qColor(t.subjectId).c}">
+            <button class="q-chk" data-q="banktopic:${esc(t.id)}" aria-pressed="${on}" aria-label="Show ${esc(t.name)}"><span class="bx"><svg viewBox="0 0 30 30"><path d="M6 17l7 7L25 5"/></svg></span></button>
+            <div class="q-tmain">
+              <button class="q-tname" data-q="banktopic:${esc(t.id)}">${esc(t.name)}</button>
+              <span class="q-tmeta">${qPlural(n, "question")}${miss ? ` · ${miss} missing explanation` : ""}</span>
+            </div>
+            <div class="q-tacts">
+              <button class="q-link" data-q="add:${esc(t.id)}">Add</button>
+              <button class="q-link" data-q="manage:${esc(t.id)}">Open</button>
+            </div>
+          </div>`;
+        }).join("") : `<div class="q-empty">No subtopics in this subject yet.</div>`}
+      </div>
+      ${topic ? `
+        <div class="q-subhead" style="--c:${col.c};margin-top:28px">
+          <div><h3>${esc(topic.name)}</h3><span class="eyebrow">${qPlural(list.length, "question")}${b.filter === "noexp" ? " without explanation" : ""}</span></div>
+          <div class="q-subacts">
+            <button class="btn sm ghost" data-q="copytext">Copy as text</button>
+            <button class="btn sm ghost" data-q="dltext">Download .txt</button>
+          </div>
+        </div>
+        <div class="q-mlist" style="--c:${col.c}">${list.length ? rows : `<div class="q-empty">${b.filter === "noexp" ? "All questions in this subtopic have explanations." : "No questions yet."}</div>`}</div>
+      ` : `<p class="meta" style="margin-top:18px">Pick a subtopic to edit its questions, or switch to <b>Missing explanation</b> to work through the gaps.</p>`}
+    `}
+  </section>`;
+}
+
+function qEditForm(q) {
+  const n = Math.max(4, q.opts.length);
+  return `<div class="q-edit">
+    <label class="field"><span class="eyebrow">Question</span><textarea id="eqQ" class="q-ta short">${esc(q.q)}</textarea></label>
+    ${Array.from({ length: n }, (_, j) => `<label class="field q-eo"><span class="eyebrow">${qL(j)}</span><input id="eqO${j}" value="${esc(q.opts[j] || "")}" /></label>`).join("")}
+    <label class="field"><span class="eyebrow">Correct answer</span><select id="eqA">${Array.from({ length: n }, (_, j) => `<option value="${j}" ${j === q.ans ? "selected" : ""}>${qL(j)}</option>`).join("")}</select></label>
+    <label class="field"><span class="eyebrow">Explanation</span><textarea id="eqE" class="q-ta short">${esc(q.exp || "")}</textarea></label>
+    <div class="q-btns" style="margin-top:16px"><button class="btn sm" data-q="saveq:${esc(q.id)}">Save</button><button class="btn sm ghost" data-q="cancelq">Cancel</button></div>
+  </div>`;
+}
+function qManage() {
+  const t = qbTopic(qui.manage.topicId), s = qbSubject(t.subjectId), list = qbQuestionsOf(t.id);
+  const col = qColor(t.subjectId);
+  return `
+  <div class="sec-head">
+    <h2>${esc(t.name)}</h2>
+    <p class="lede">${esc(s ? s.name : "")} · ${qPlural(list.length, "question")}. Edit or delete here. Copy as text to share or re-paste later.</p>
+  </div>
+  <div class="toolbar">
+    <button class="btn sm ghost" data-q="back">Back</button>
+    <button class="btn sm" data-q="add:${esc(t.id)}">Add questions</button>
+    <button class="btn sm ghost" data-q="copytext" ${list.length ? "" : "disabled"}>Copy as text</button>
+    <button class="btn sm ghost" data-q="dltext" ${list.length ? "" : "disabled"}>Download .txt</button>
+  </div>
+  <div class="q-mlist" style="--c:${col.c}">
+    ${list.length ? list.map((q, i) => {
+      if (qui.manage.editing === q.id) return `<article class="q-mrow"><div class="no">${qPad2(i + 1)}</div>${qEditForm(q)}</article>`;
+      const st = qb.stats[q.id];
+      return `<article class="q-mrow">
+        <div class="no">${qPad2(i + 1)}</div>
+        <div class="body">
+          <p class="qt">${esc(q.q)}</p>
+          <ol class="q-ro">${q.opts.map((o, j) => `<li class="${j === q.ans ? "ok" : ""}"><span class="k">${qL(j)}</span><span class="t">${esc(o)}</span></li>`).join("")}</ol>
+          ${q.exp ? `<p class="ex">${esc(q.exp)}</p>` : ""}
+          <span class="q-tmeta">${st && st.seen ? `Seen ${st.seen}× · ${st.right || 0} right, ${st.wrong || 0} wrong` : "Not attempted yet"}</span>
+        </div>
+        <div class="q-tacts"><button class="q-link" data-q="editq:${esc(q.id)}">Edit</button><button class="q-link" data-q="delq:${esc(q.id)}">Delete</button></div>
+      </article>`;
+    }).join("") : `<div class="q-empty">No questions yet. Press Add questions to paste some.</div>`}
+  </div>`;
+}
+
+/* ---------- render ---------- */
+function renderExam() {
+  const el = document.getElementById("view-exam");
+  if (!el) return;
+  qui.sel = qui.sel.filter((id) => qbTopic(id));
+  if (qui.screen === "run" && !qb.active) qui.screen = "library";
+  if (qui.screen === "result" && !qui.result) qui.screen = "library";
+  if (qui.screen === "manage" && !qbTopic(qui.manage.topicId)) qui.screen = qui.manage.from === "bank" ? "bank" : "library";
+  if (qui.screen === "setup" && !qui.sel.length) qui.screen = "library";
+  const scr = qui.screen;
+  const body = scr === "setup" ? qSetup() : scr === "run" ? qRun() : scr === "result" ? qResult() : scr === "import" ? qImport() : scr === "manage" ? qManage() : scr === "bank" ? qBank() : qLibrary();
+  const flash = qui.flash ? `<div class="q-flash ${qui.flashBad ? "bad" : ""}" role="status">${esc(qui.flash)}</div>` : "";
+  const warn = qbSaveFailed ? `<div class="q-flash bad">The browser could not save (storage full or blocked). Export a backup now.</div>` : "";
+  el.innerHTML = flash + warn + body;
+  if (scr === "import") qPreviewRefresh();
+  if (qb.active) qEnsureTick();
+}
+
+/* ---------- events ---------- */
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-q]");
+  if (!t || !t.closest("#view-exam")) return;
+  qui.flash = ""; qui.flashBad = false;
+  const parts = t.dataset.q.split(":"), a = parts[0], before = qui.screen, im = qui.imp;
+  switch (a) {
+    case "subj": qui.subj = parts[1]; break;
+    case "addsubj": {
+      const name = prompt("Subject name (for example Bangla, GK, ICT)");
+      if (name === null) return;
+      const id = qbAddSubject(name);
+      if (!id) qFlash("Enter a subject name.", true); else qui.subj = id;
+      break;
+    }
+    case "delsubj": if (confirm("Delete this empty subject?")) { qbDeleteSubject(parts[1]); qui.subj = null; } else return; break;
+    case "tog": { const i = qui.sel.indexOf(parts[1]); if (i >= 0) qui.sel.splice(i, 1); else qui.sel.push(parts[1]); break; }
+    case "selall": qbTopicsOf(qui.subj).forEach((tp) => { if (!qui.sel.includes(tp.id)) qui.sel.push(tp.id); }); break;
+    case "clear": qui.sel = []; break;
+    case "newtopic": {
+      const inp = document.getElementById("qNewTopic");
+      const id = qbAddTopic(qui.subj, inp ? inp.value : "");
+      if (!id) qFlash("Type a subtopic name first.", true); else qFlash("Subtopic added. Press Add on it to paste questions.");
+      break;
+    }
+    case "rename": {
+      const tp = qbTopic(parts[1]); if (!tp) break;
+      const name = prompt("Rename subtopic", tp.name);
+      if (name === null) return;
+      if (!qbRenameTopic(tp.id, name)) qFlash("The name cannot be empty.", true);
+      break;
+    }
+    case "deltopic": {
+      const tp = qbTopic(parts[1]); if (!tp) break;
+      const n = qbQuestionsOf(tp.id).length;
+      if (!confirm(`Delete "${tp.name}"${n ? ` and its ${qPlural(n, "question")}` : ""}? This cannot be undone.`)) return;
+      qbDeleteTopic(tp.id);
+      break;
+    }
+    case "add": {
+      const tp = qbTopic(parts[1]); if (!tp) break;
+      im.subjectId = tp.subjectId; im.topicId = tp.id; qui.screen = "import";
+      break;
+    }
+    case "addq": im.subjectId = qui.subj || ""; im.topicId = ""; qui.screen = "import"; break;
+    case "manage":
+      qui.manage = { topicId: parts[1], editing: null, from: qui.screen === "bank" ? "bank" : "library" };
+      qui.screen = "manage";
+      break;
+    case "bank":
+      qui.bank.subj = qui.subj || (qb.subjects[0] && qb.subjects[0].id);
+      qui.manage.editing = null;
+      qui.screen = "bank";
+      break;
+    case "banksubj": qui.bank.subj = parts[1]; qui.bank.topicId = null; qui.manage.editing = null; break;
+    case "banktopic":
+      qui.bank.topicId = qui.bank.topicId === parts[1] ? null : parts[1];
+      qui.manage.editing = null;
+      if (qui.bank.topicId) {
+        const tp = qbTopic(qui.bank.topicId);
+        if (tp) { qui.bank.subj = tp.subjectId; qui.manage.topicId = tp.id; }
+      }
+      break;
+    case "bankf": qui.bank.filter = parts[1]; qui.manage.editing = null; break;
+    case "back":
+      if (qui.screen === "manage" && qui.manage.from === "bank") { qui.screen = "bank"; qui.manage.editing = null; break; }
+      if (qui.screen === "bank") { qui.screen = "library"; qui.manage.editing = null; break; }
+      qui.screen = "library";
+      break;
+    case "newexam": qui.screen = "library"; break;
+    case "setup": {
+      const n = qui.sel.reduce((c, id) => c + qbQuestionsOf(id).length, 0);
+      if (!n) { qFlash("Tick a subtopic that has questions.", true); break; }
+      qui.screen = "setup";
+      break;
+    }
+    case "set": {
+      const k = parts[1], v = parts[2];
+      if (k === "shuffleQ" || k === "shuffleO") qui.setup[k] = v === "1";
+      else if (k === "count" || k === "mins") qui.setup[k] = +v;
+      else qui.setup[k] = v;
+      break;
+    }
+    case "start": {
+      const st = qui.setup;
+      const s = qbBuildSession({ topicIds: qui.sel, count: st.count, shuffleQ: st.shuffleQ, shuffleO: st.shuffleO, filter: st.filter, mins: st.mins, mode: st.mode });
+      if (!s) { qFlash("No questions match these settings.", true); break; }
+      if (qb.active && !confirm("Replace the exam that is in progress?")) return;
+      qb.active = s; qbSave(); qEnsureTick(); qui.screen = "run";
+      break;
+    }
+    case "resume": qui.screen = "run"; qEnsureTick(); break;
+    case "discard": if (!confirm("Discard the exam in progress? Your answers will be lost.")) return; qb.active = null; qbSave(); break;
+    case "pick": qPick(+parts[1]); return;
+    case "goto": qGoto(+parts[1]); return;
+    case "prev": qGoto(qb.active.cur - 1); return;
+    case "next": qGoto(qb.active.cur + 1); return;
+    case "flag": qFlag(); return;
+    case "submit": qSubmit(); return;
+    case "rf": qui.rf = parts[1]; break;
+    case "review": {
+      const att = qb.attempts.find((x) => x.id === parts[1]);
+      if (!att) break;
+      qui.result = att; qui.rf = "all"; qui.screen = "result";
+      break;
+    }
+    case "retry": {
+      const at = qui.result; if (!at) break;
+      const ids = at.items.filter((x) => x.pick !== x.ans).map((x) => x.id);
+      const s = qbBuildSession({ topicIds: at.topicIds, onlyIds: ids, count: 0, shuffleQ: qui.setup.shuffleQ, shuffleO: qui.setup.shuffleO, mins: 0, mode: at.mode });
+      if (!s) { qFlash("Those questions no longer exist in the bank.", true); break; }
+      if (qb.active && !confirm("Replace the exam that is in progress?")) return;
+      qb.active = s; qbSave(); qEnsureTick(); qui.screen = "run";
+      break;
+    }
+    case "export":
+      qDownload(`bcs-question-bank-${qDay()}.json`, qbExportJSON(), "application/json");
+      qFlash(`Exported ${qPlural(qb.questions.length, "question")}.`);
+      break;
+    case "impfile": {
+      qui.impMode = parts[1];
+      const f = document.getElementById("qFile");
+      if (f) f.click();
+      return;
+    }
+    case "keytoggle": im.keyOpen = !im.keyOpen; break;
+    case "example": im.text = im.text.trim() ? im.text.replace(/\s+$/, "") + "\n\n" + Q_SAMPLE : Q_SAMPLE; break;
+    case "impclear": im.text = ""; im.key = ""; im.fix = {}; break;
+    case "fix": {
+      const an = qImpAnalyze(), it = an.items[+parts[1]];
+      if (it) { im.fix[qbNorm(it.q)] = +parts[2]; qPreviewRefresh(); }
+      return;
+    }
+    case "impsave": {
+      const an = qImpAnalyze();
+      if (!an.save.length) { qFlash("Nothing ready to save yet.", true); break; }
+      let tid = im.topicId;
+      if (!tid || tid === "__new__") {
+        const nm = (im.newTopic || "").trim();
+        if (!nm) { qFlash("Name the new subtopic first.", true); break; }
+        tid = qbAddTopic(im.subjectId, nm);
+        if (!tid) { qFlash("Could not create that subtopic.", true); break; }
+        im.topicId = tid; im.newTopic = "";
+      }
+      const n = qbAddQuestions(tid, an.save);
+      const skipped = an.items.length - an.save.length;
+      im.text = ""; im.key = ""; im.fix = {};
+      qui.subj = im.subjectId;
+      qFlash(`Saved ${qPlural(n, "question")} to "${qTopicName(tid)}".${skipped ? ` ${skipped} skipped.` : ""} Paste the next batch or go back.`);
+      break;
+    }
+    case "editq": {
+      const q = qb.questions.find((x) => x.id === parts[1]);
+      if (!q) break;
+      qui.manage.editing = q.id;
+      qui.manage.topicId = q.topicId;
+      break;
+    }
+    case "cancelq": qui.manage.editing = null; break;
+    case "saveq": {
+      const q = qb.questions.find((x) => x.id === parts[1]); if (!q) break;
+      const text = document.getElementById("eqQ").value.trim();
+      const ansSel = +document.getElementById("eqA").value;
+      const keep = []; let newAns = -1;
+      for (let j = 0; j < 5; j++) {
+        const inp = document.getElementById("eqO" + j);
+        const v = inp ? inp.value.trim() : "";
+        if (v) { if (j === ansSel) newAns = keep.length; keep.push(v); }
+      }
+      if (!text) { alert("The question text cannot be empty."); return; }
+      if (keep.length < 2) { alert("Keep at least two options."); return; }
+      if (newAns < 0) { alert("The correct answer must be an option that has text."); return; }
+      qbUpdateQuestion(q.id, { q: text, opts: keep, ans: newAns, exp: document.getElementById("eqE").value.trim() });
+      qui.manage.editing = null;
+      qFlash("Question updated.");
+      break;
+    }
+    case "delq": if (!confirm("Delete this question?")) return; qbDeleteQuestion(parts[1]); qui.manage.editing = null; break;
+    case "copytext": {
+      const tid = qui.screen === "bank" ? qui.bank.topicId : qui.manage.topicId;
+      const list = qbQuestionsOf(tid), txt = qbQuestionsToText(list);
+      const done = () => { qFlash(`Copied ${qPlural(list.length, "question")} as text.`); renderExam(); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, () => { qFlash("Copy was blocked. Use Download .txt.", true); renderExam(); });
+      else { qFlash("Copy is not available here. Use Download .txt.", true); renderExam(); }
+      return;
+    }
+    case "dltext": {
+      const tid = qui.screen === "bank" ? qui.bank.topicId : qui.manage.topicId;
+      const tp = qbTopic(tid);
+      qDownload(`${(tp ? tp.name : "questions").replace(/[^\p{L}\p{N}]+/gu, "-")}.txt`, qbQuestionsToText(qbQuestionsOf(tid)));
+      return;
+    }
+    default: return;
+  }
+  renderExam();
+  if (qui.screen !== before) window.scrollTo({ top: 0 });
+});
+
+document.addEventListener("input", (e) => {
+  const k = e.target.dataset && e.target.dataset.qin;
+  if (!k) return;
+  if (k === "imp.text") qui.imp.text = e.target.value;
+  else if (k === "imp.key") qui.imp.key = e.target.value;
+  else if (k === "imp.newTopic") { qui.imp.newTopic = e.target.value; return; }
+  else return;
+  qPreviewSoon();
+});
+
+document.addEventListener("change", (e) => {
+  const el = e.target;
+  if (el.id === "qFile") {
+    const f = el.files && el.files[0];
+    if (!f) return;
+    const mode = qui.impMode;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        if (mode === "replace" && !confirm("Replace everything in your question bank with this file?")) { qFlash("Import cancelled."); }
+        else {
+          const r = qbImportJSON(String(reader.result), mode);
+          qFlash(mode === "replace" ? `Replaced the bank: ${qPlural(r.questions, "question")} in ${qPlural(r.topics, "subtopic")}.` : `Merged: ${qPlural(r.added, "new question")} added, ${r.skipped} already there.`);
+          qui.sel = [];
+        }
+      } catch (err) { qFlash(err.message || "Import failed.", true); }
+      el.value = "";
+      renderExam();
+    };
+    reader.readAsText(f);
+    return;
+  }
+  const k = el.dataset && el.dataset.qin;
+  if (!k) return;
+  const im = qui.imp;
+  if (k === "imp.subjectId") { im.subjectId = el.value; const ts = qbTopicsOf(el.value); im.topicId = ts[0] ? ts[0].id : "__new__"; renderExam(); }
+  else if (k === "imp.topicId") { im.topicId = el.value; renderExam(); }
+  else if (k === "imp.keepDup") { im.keepDup = el.checked; qPreviewRefresh(); }
+});
+
+// Runs before the global tab shortcuts in app.js (this file loads first), so 1-5 answer questions.
+document.addEventListener("keydown", (e) => {
+  if (e.target && e.target.id === "qNewTopic" && e.key === "Enter") {
+    const b = document.querySelector('[data-q="newtopic"]');
+    if (b) b.click();
+    return;
+  }
+  if (qui.screen !== "run" || !qb.active || typeof ui === "undefined" || ui.view !== "exam") return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  const s = qb.active, k = e.key.toLowerCase();
+  let handled = true;
+  if (/^[a-e]$/.test(k) && k.charCodeAt(0) - 97 < s.items[s.cur].opts.length) qPick(k.charCodeAt(0) - 97);
+  else if (/^[1-5]$/.test(k) && +k - 1 < s.items[s.cur].opts.length) qPick(+k - 1);
+  else if (e.key === "ArrowRight" || k === "n") qGoto(s.cur + 1);
+  else if (e.key === "ArrowLeft" || k === "p") qGoto(s.cur - 1);
+  else if (k === "f") qFlag();
+  else handled = false;
+  if (handled) { e.preventDefault(); e.stopImmediatePropagation(); }
+});
+
+/* ---------- boot ---------- */
+(function qBoot() {
+  if (qb.active && qb.active.endAt && Date.now() >= qb.active.endAt) {
+    qui.result = qbFinish(qb.active);
+    qui.screen = "result";
+    qFlash("Your timed exam ended while you were away. Here is the result.");
+  } else if (qb.active) qEnsureTick();
+})();

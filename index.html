@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Two Hundred Days — BCS Prep Ledger</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,200..700;1,9..144,200..700&family=Instrument+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Noto+Serif+Bengali:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="mast">
+    <div class="wrap">
+      <div class="mast-top eyebrow">
+        <span id="mastDate"></span>
+        <span class="bn">বিসিএস ও চাকরির প্রস্তুতি</span>
+      </div>
+      <div class="mast-title">
+        <h1 class="title">Two Hundred <em>Days</em></h1>
+        <div class="mast-actions">
+          <button class="btn ghost hide-s" id="themeToggle">Night</button>
+          <button class="btn" id="openToday">Open today</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="Sections">
+    <div class="wrap" id="nav">
+      <button class="tab on" data-view="today"><span class="n">01</span>Today</button>
+      <button class="tab tab-it" data-view="it"><span class="n">02</span>IT<em>Main target</em></button>
+      <button class="tab" data-view="trail"><span class="n">03</span>Trail</button>
+      <button class="tab" data-view="contents"><span class="n">04</span>Contents</button>
+      <button class="tab" data-view="ledger"><span class="n">05</span>Ledger</button>
+      <button class="tab" data-view="shelf"><span class="n">06</span>Shelf</button>
+      <button class="tab" data-view="exam"><span class="n">07</span>Exam</button>
+      <button class="tab tab-ar" data-view="arena"><span class="n">08</span>Mistake Arena<em hidden>0</em></button>
+    </div>
+  </nav>
+
+  <main class="wrap">
+    <section class="view active" id="view-today"></section>
+    <section class="view" id="view-trail"></section>
+    <section class="view" id="view-contents"></section>
+    <section class="view" id="view-ledger"></section>
+    <section class="view" id="view-shelf"></section>
+    <section class="view" id="view-exam"></section>
+    <section class="view" id="view-arena"></section>
+    <section class="view" id="view-it"></section>
+  </main>
+
+  <div class="scrim" id="scrim"></div>
+  <aside class="drawer" id="drawer" aria-label="Details"></aside>
+
+  <script src="it-syllabus.js"></script>
+  <script src="data.js"></script>
+  <script src="exams.js"></script>
+  <script src="exam-ui.js"></script>
+  <script src="arena-ui.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
