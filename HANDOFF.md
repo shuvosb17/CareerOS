@@ -1,112 +1,166 @@
-# Handoff: BCS Prep Dashboard ("Two Hundred Days")
+# Handoff: CareerOS / “Two Hundred Days”
 
-Last updated: 20 Nov 2026
+Last updated: 27 Nov 2026
 
-## 1. Goal
+## 1. Goal and status
 
-A personal BCS / technical-govt-job preparation dashboard that guides the whole journey.
+Personal BCS and technical-government-job prep dashboard. It is a **live, single-page app** (plain HTML/CSS/JS, no build step), not a prototype.
 
-- **Subjects:** Math and English on a fixed 200-day timeline. IT is a self-paced checklist outside the timeline.
-- **Must support:** resources, progress tracking, a timeline, and the 200-day topic sequence as a reference.
-- **Current phase:** the user asked for the best UI/UX design first, before the real build.
-- **Status:** a clickable design prototype is done. There is no real app yet.
+- **Subjects in the plan:** Math, English, and IT (IT is the main job target).
+- **Question practice:** Exam tab + Mistake Arena, with a hierarchical Job Solution Math bank.
+- **Hours:** tracked only by subject stopwatches (timer-only; no estimate strip).
 
-## 2. What exists
-
-Everything is in `E:\Career Track\BCS Site\`.
-
-| Path | What it is |
+| | |
 |---|---|
-| `200_Days_Rutine-June2026_52.pdf` | User's official routine (47 pages, all BCS subjects). Reference only. |
-| `BCS_Ultimate_Preparation_Guide.pdf` | User's strategy guide. **Not read yet.** |
-| `design/index.html` | Page shell: masthead, six tabs, empty `<section>` per view, drawer. |
-| `design/styles.css` | Whole design system (about 410 lines). |
-| `design/data.js` | Plan data: phases, Math/English units, resources, IT modules, and `buildPlan()`. |
-| `design/app.js` | All rendering and interaction. No framework, no build step. |
-| `design/exams.js` | Exam tab data layer, no DOM. Question bank in localStorage `bcs-qbank`, text parser (numbered Q, `A)`-`D)`, `Ans:`, optional `Exp:`, optional separate answer key, Bengali labels), duplicate check, session builder, scoring, JSON backup. |
-| `design/exam-ui.js` | Exam tab UI: library (subject, subtopic ticks), paste importer with live preview, setup, runner (palette, flag, timer, keys), result and review, question manager. Loads before `app.js` so its keys win. |
+| **Live** | https://two-hundred-days.vercel.app |
+| **GitHub** | https://github.com/shuvosb17/CareerOS (`main`) |
+| **Vercel project** | `two-hundred-days` (linked to that repo; production aliases include `two-hundred-days.vercel.app` and `two-hundred-days-git-main-shuvo-s-projects17.vercel.app`) |
+| **Local work copy** | `E:\Career Track\BCS Site\design\` |
+| **Deploy copy** | flat files at repo root (same names as `design/`). Sync by copying `design/*` into a clone, then commit/push. Do **not** commit `.env.local`. |
 
-**To run it:** serve over HTTP. The Cursor browser blocks `file://`, and Python's default bind misbehaved on this machine.
+## 2. How to run locally
+
+Serve the **design** folder (or the flat clone root) over HTTP. `file://` and aggressive browser caching are common pitfalls.
 
 ```powershell
-python -m http.server 8765 --bind 127.0.0.1 --directory "E:\Career Track\BCS Site"
-# open http://127.0.0.1:8765/design/index.html
+python -m http.server 8770 --bind 127.0.0.1 --directory "E:\Career Track\BCS Site\design"
+# open http://127.0.0.1:8770/?v=1
 ```
 
-A server may still be running in the background on port 8765. Use a cache-busting query (`?v=N`) when reloading in the Cursor browser, because it caches aggressively.
+Hard-refresh or bump `?v=` after script changes. In Cursor’s browser, `Network.setCacheDisabled` helps.
 
-## 3. Design direction (the user rejected the first design as generic "AI slop")
+## 3. File map
 
-The current design is a printed study ledger. Keep this direction unless the user says otherwise.
+Script load order in `index.html`:
 
-- **Palette:** paper `#f3eee3`, ink `#1a1713`. Blue pen `#1f3fbf` is Math, red pen `#d4381d` is English, yellow highlighter `#f3c53a` means "now" and also marks IT. A dark "night" theme exists.
-- **Type:** Fraunces (display and numerals), Instrument Sans (UI), DM Mono (labels and numbers), Noto Serif Bengali (header accent).
-- **Shapes:** square corners, hairline rules, hard offset shadow on button hover, subtle paper-noise overlay.
-- **Avoid:** gradients, pastel pills, rounded cards, a dark navy sidebar, Inter. These are the things the user called generic.
+`it-syllabus.js` → `data.js` → `exams.js` → `exam-ui.js` → `arena-ui.js` → `app.js`
 
-**The six tabs** (keyboard shortcuts 1–6)
-1. **Today:**
-   - Giant day number, plus a 200-tick ruler (done = solid, missed = short, ahead = faded, today = highlighter, revision = blue, mock = red).
-   - Two checklist lanes (Math and English), a 25-minute focus timer, "coming up", and progress lines split by topic unit.
-2. **Trail:**
-   - Horizontally scrolling lane chart (dates, phases, Math, English, review).
-   - Tally wall of 200 boxes; finished days are crossed out.
-3. **Contents:** table-of-contents style topic list with dotted leaders, day ranges, and clickable 1–5 confidence dots.
-4. **Ledger:** four big stats, quiz-trend SVG, weekly-hours SVG, "needs another pass", and "days to recover".
-5. **Shelf:** resources as book spines (darker fill = progress), a catalogue table with progress sliders, and an "Add a resource" form.
-6. **IT:** 11 modules with checklists.
+| File | Role |
+|---|---|
+| `index.html` | Shell: masthead, 8 tabs, view sections, drawer. No Bengali header line. IT tab badge is ★. |
+| `styles.css` | Ledger design system + Exam tree cards, Arena, stopwatches, IT focus strip. |
+| `data.js` | Plan: `START_DATE`, phases, Math/English units, `buildPlan()`, resources. **155 days** total (not 200). |
+| `it-syllabus.js` | IT book index (`IT_BOOK`, `IT_CHAPTERS`, …) for Compact IT Job Solution. |
+| `exams.js` | Question bank core (no DOM): storage, paste parser, tree scopes, sessions, Arena helpers, JSON backup. |
+| `exam-ui.js` | Exam UI: library, Job Solution tree navigator, Questions Management, importer, runner, result. |
+| `arena-ui.js` | Mistake Arena UI + Fight drill. |
+| `app.js` | Views, ledger state, subject stopwatches, Today/IT/Trail/Contents/Ledger/Shelf, `renderAll()`. |
+| `vercel.json` | `cleanUrls` / no trailing slash. |
+| `.gitignore` | `.vercel`, `.DS_Store`, `*.log`, `.env.local`, `.env*.local`. |
 
-Clicking any day opens a right-side "day slip" drawer. It has both lanes, margin notes, previous/next, "mark day complete", and a rubber-stamp animation.
+## 4. Tabs (keyboard 1–8)
 
-## 4. Data model
+Order matches `VIEWS` in `app.js`: `today`, `it`, `trail`, `contents`, `ledger`, `shelf`, `exam`, `arena`.
 
-**Plan structure** (`data.js`, `buildPlan()`)
-- **Days 1–170:** study days. Every 7th day is a weekly revision plus quiz (24 days), which leaves 146 study days.
-- **Days 171–200:** final revision, with a model test every 5th day (6 mocks).
-- **Phases:** Foundation 1–56, Core Build 57–112, Advanced 113–170, Revision & Mocks 171–200.
-- **Day object:** `{ d, type: study|rev|final|mock, math, eng }`. A study day's `math` and `eng` hold `{ unit, name, area, part, of, ref }`.
-- **Units:** `MATH_UNITS` (31) and `ENG_UNITS` (33), each `{ area, name, days }`.
+1. **Today** — day focus, Math/English lanes, Job Solution Review task on every topic day, subject stopwatches, open-mistakes box → Arena.
+2. **IT** (★, 2nd) — focus strip, book chapters, IT stopwatch. Main job target.
+3. **Trail** — horizontal plan lanes + tally wall.
+4. **Contents** — topic TOC + confidence dots.
+5. **Ledger** — real stats; hours come from stopwatches only.
+6. **Shelf** — resources / spines / progress.
+7. **Exam** — question bank (subjects Math, English, IT, Job Solution).
+8. **Mistake Arena** — open mistakes, weakness map, notes, master/reopen, Fight drill.
 
-**Demo behaviour (must be replaced in the real build)**
-- `START_DATE` is hard-coded to 4 Oct 2026 so today is Day 48 and the screens look populated.
-- `MISSED_DEMO = {9, 23, 38}` fakes missed days.
-- Hours (`hours()`) and quiz scores (`quizScores()`) are generated by a seeded pseudo-random function.
-- Past days are treated as done unless in `MISSED_DEMO`.
+## 5. Design language
 
-**Persistence** is `localStorage`, under these keys:
-- `bcs-ledger`: `{ checks, over, notes, it, conf, resProg, customRes, sessions }`
-- `bcs-theme`: `light` or `dark`
+Printed study ledger. Keep unless the user asks otherwise.
 
-`over[d]` is `"done"` or `"undone"` and overrides the demo status for that day. Marking a day complete clears that day's individual task checks.
+- **Palette:** paper `#f3eee3`, ink `#1a1713`; Math blue, English red, IT amber, Job Solution yellow; dark theme via `data-theme="dark"`.
+- **Type:** Fraunces, Instrument Sans, DM Mono, Noto Serif Bengali.
+- **Shapes:** square corners, hairline rules, hard offset shadows. Avoid generic AI looks (purple gradients, cream+terracotta default, broadsheet clutter, pill clusters).
 
-## 5. Important caveats and decisions
+## 6. Persistence
 
-1. **The Math/English topic order is my own invention, not the PDF's.** I wrote it as a sensible sequence (Arithmetic → Algebra → Geometry → Mental ability; grammar with vocabulary blocks → idioms → literature). Rebasing it on the PDF's real order is not done and is the main open item (see section 6).
-2. **The books in `REFS` and `RESOURCES` are placeholders.** Khairul's, Wren & Martin, Saifur's and the Professor's titles are common BCS picks, not the user's actual books.
-3. **Reading the PDF:**
-   - The Bengali text extracts garbled (Bijoy-style encoding, e.g. "রিষয়" for "বিষয়"). English parts extract fine.
-   - The routine runs 18 Jun 2026 → 27 Dec 2026. Each day is one subject topic plus a daily quiz, with a division exam every ~6 days.
-   - Bengali Math topic labels come through as "জযারমরত" (geometry), "িারটর্রর্ত" (arithmetic) and "িীজর্রর্ত" (algebra). The PDF's Math order is geometry first, then arithmetic, then algebra.
-4. **IT is deliberately outside the 200-day timeline**, per the user.
-5. **Not verified:** `localStorage` persistence across a real reload, the "Add a resource" form submit, the focus timer running to completion, and the contents-tab confidence-dot clicks. Everything else was checked visually in the browser.
-6. **Cursor browser quirks:**
-   - Emulating a wide viewport crops the screenshot. Use `Emulation.setDeviceMetricsOverride` with `width 1360, scale 0.7`, and clear it after.
-   - The accessibility snapshot is huge on this page, so prefer screenshots.
+| Key | Contents |
+|---|---|
+| `bcs-ledger` | `{ v:2, checks, over, notes, conf, resProg, customRes, sessions, time, run }` — day checks, confidence, shelf progress, focus sessions, **per-day subject seconds** (`time`), running stopwatch (`run`). |
+| `bcs-qbank` | `{ v:5, subjects, topics, questions, attempts, stats, active }` — question bank. Migrations: v2 IT subject, v3 Job Solution subject, **v5 Job Math tree** (`parentId` / `order` / `official`). |
+| `bcs-theme` | `light` \| `dark`. |
 
-## 6. Open questions for the user
+Export/import for the bank lives under **Questions Management** (JSON). Ledger has no full export yet.
 
-1. Should the Math/English sequence follow the PDF's exact topic order? If yes, use the PDF's dates and topics as the reference column.
-2. What is the real start date? (Today is Fri 20 Nov 2026. The PDF's own routine is already about Day 156 of its schedule.)
-3. Where will it be used: one PC only, or phone plus PC with sync? This decides plain `localStorage`, a local backend, or a hosted backend such as Supabase/Firebase.
-4. Which real books and links go on the shelf?
-5. Any design changes after the user has looked at the new version?
+## 7. Subject stopwatches
 
-## 7. Suggested next steps
+- One subject running at a time (`state.run`). Starting another commits the previous.
+- Time stored under `state.time[YYYY-MM-DD].{math,eng,it}` in seconds; midnight split via `commitRun`.
+- **Log** button: manual entry (`45`, `1:30`, `90m`, `2h`) via `clockLog` / `parseMins`.
+- Lane “MIN” estimates were removed. Ledger hours = tracked time only.
 
-1. Get the user's feedback on the design and settle the open questions above.
-2. Re-read the PDF carefully (handle the Bengali encoding, or ask the user for a clean copy) and rebuild `data.js` from the real sequence.
-3. Read `BCS_Ultimate_Preparation_Guide.pdf` and pull strategy, syllabus and book recommendations into the data.
-4. Decide on the stack. The prototype is plain HTML/CSS/JS and can stay that way for a single-device tool. For sync or a larger app, port to Vite + a small framework, keeping `styles.css` as the design system.
-5. Replace the demo logic: real start date, no seeded hours or scores, and real quiz-score and hours logging (a "log today" form).
-6. Add data export/import (JSON) as a backup, because `localStorage` alone is easy to lose.
-7. Optional features: a PDF viewer or links tied to each topic, a mistake log, spaced-repetition reminders for low-confidence units, and Bengali topic labels.
+## 8. Exam / question bank
+
+### Subjects
+
+Default: Math, English, IT, **Job Solution**. Flat subjects (Math/English/IT) keep the tick-list library. Job Solution uses the **tree navigator** when `qbHasTree(subjectId)`.
+
+### Job Solution → Math (progressive scopes)
+
+Authoritative tree is `JOB_MATH_TREE` in `exams.js`. **No Part 1 / Part 2 / Part 3.**
+
+```
+Job Solution
+└── Math
+    ├── পাটিগণিত
+    ├── বীজগণিত
+    └── জ্যামিতি
+        └── topics → optional subtopics → questions
+```
+
+- Topics are nodes: `{ id, subjectId, name, parentId, order, official? }`.
+- Questions attach to a **topicId** (any node). There is one question list; no duplicated arrays per level.
+- **Scope:** `qbQuestionsOf(id)` / `qbScopeQuestions` = questions on the node **and all descendants**. Deeper navigation always narrows the set.
+- UI: breadcrumbs, category/topic cards (progress, Subtopics, Questions, All Questions / All Subtopics / Random Quiz), paginated question list (`Q_PAGE = 25`).
+- **Random Quiz** is an action (practice session, up to 20, shuffled), never a tree node.
+- **official** counts (e.g. পাটিগণিত 2072) are reference only. If bank count ≠ official, UI shows a dashed `official N` tag; do not silently rewrite.
+- Progress = share of scoped questions with at least one right/wrong attempt; parents aggregate children.
+- Paste questions onto the **current node** (Add questions). Deleting a node deletes descendants + their questions.
+
+### Other Exam features
+
+- Paste importer: numbered Q, `A)`–`D)` / Bengali labels, `Ans:`, optional `Exp:`, optional answer key, live preview, duplicates.
+- Setup paper from ticked flat topics (or **Set up exam** / Random Quiz from a tree node).
+- Runner: palette, flag, timer, keyboard.
+- **Questions Management:** export/import JSON, browse by subject, missing-explanation filter, edit/delete, copy/download as text.
+- Attempts capped (`QB_ATTEMPT_LIMIT = 15`).
+
+### Mistake Arena
+
+- Open mistake = ever wrong and not mastered. Mastered after **3 correct in a row** (`QB_MASTER_STREAK`).
+- Stats on `qb.stats[qid]`: seen, right, wrong, last, streak, firstWrong, lastWrong, picks, note, mastered.
+- Fight drill: hardest open mistakes first, capped (`AR_FIGHT_MAX`), via `qbBuildSession` + `onlyIds`.
+- Linked from Exam result and Today’s bank box. Tab badge = open count.
+
+## 9. Plan data (high level)
+
+- `START_DATE` in `data.js`: **27 Nov 2026**; `TOTAL_DAYS = 155` (learning + final IT phase).
+- Math/English units still drive Today/Trail/Contents.
+- Every study task list ends with **Job Solution Review**.
+- IT syllabus from Compact IT Job Solution pages/chapters in `it-syllabus.js`.
+- Demo missed-day / seeded-hours logic was largely replaced: hours are real timers; quiz scores for Ledger still come from Exam attempts when present.
+
+## 10. Deploy workflow
+
+1. Edit under `design/`.
+2. Copy changed files into a clone of CareerOS (flat root). Exclude `.env.local` / `.vercel`.
+3. `git add` → commit → `git push origin main`.
+4. Vercel builds production from `main` automatically (~2s static).
+
+Latest known ship (27 Nov 2026): Job Solution Math tree + progressive scopes (`6360748` on `main` at time of writing; confirm with `git log`).
+
+## 11. Caveats for the next agent
+
+1. **Local vs GitHub:** `design/` is the working tree; GitHub is flat. Always sync before claiming “deployed.”
+2. **Browser cache** frequently served stale `exams.js` / `exam-ui.js`. Prefer cache-disabled navigation + `?v=`.
+3. **Port 8765** has often had stale Python listeners; kill and rebind or use another port (e.g. 8770).
+4. Job Solution root shows one **Math** card first; পাটিগণিত / বীজগণিত / জ্যামিতি appear after opening Math (or All Subtopics). That is intentional navigation, not a missing deploy.
+5. Auto-review may gate production Vercel or main pushes; retry with approval when blocked.
+6. Math/English topic order in `data.js` may still diverge from the user’s PDF routine; Job Math tree names must stay exact Bangla as seeded.
+7. No server-side DB: all filtering is client-side over `localStorage`. Large banks rely on pagination, not API queries.
+
+## 12. Suggested next work
+
+1. Seed English / IT Job Solution trees the same way as Math (if the user provides TOCs).
+2. Optional: start Job Solution on the three categories without the intermediate Math card (product choice).
+3. Ledger export/import for `bcs-ledger`.
+4. Align Math/English plan units with the official routine PDF if still needed.
+5. Confirm START_DATE and day count with the user when the real calendar plan changes.
+6. Push/deploy only when asked; keep HANDOFF and README in both `design` workspace and GitHub root in sync.
