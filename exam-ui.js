@@ -16,7 +16,7 @@ A) scarce  B) plentiful  C) rare  D) tiny
 Ans: B`;
 
 const qui = {
-  screen: "library", subj: null, sel: [],
+  screen: "library", subj: null, sel: [], nodeId: null, ntab: "sub", qpage: 0,
   setup: { count: 0, shuffleQ: true, shuffleO: false, mode: "exam", mins: 0, filter: "all" },
   result: null, rf: "all",
   imp: { subjectId: "", topicId: "", newTopic: "", text: "", key: "", keyOpen: false, keepDup: false, fix: {} },
@@ -37,6 +37,7 @@ function qColor(id) {
   if (id === "math") return { c: "var(--blue)", on: "var(--on-blue)" };
   if (id === "eng") return { c: "var(--red)", on: "var(--on-red)" };
   if (id === "it") return { c: "var(--it)", on: "var(--on-it)" };
+  if (id === "job") return { c: "var(--yellow)", on: "#1a1713" };
   return { c: "var(--ink)", on: "var(--paper)" };
 }
 function qTopicName(id) { const t = qbTopic(id); return t ? t.name : "(deleted subtopic)"; }
@@ -51,6 +52,110 @@ function qDownload(name, text, type) {
 const qDay = () => new Date().toISOString().slice(0, 10);
 
 /* ---------- LIBRARY ---------- */
+const Q_PAGE = 25;
+function qTopicLabel(t) {
+  return t ? qbPath(t.id).map((x) => x.name).join(" › ") : "";
+}
+const qPct = (n) => (Math.round(n * 100) / 100).toFixed(2) + "%";
+
+/* ---------- tree navigator (subjects whose topics have children) ---------- */
+function qNodeStats(t) {
+  const kids = qbChildren(t.id), pr = qbProgress(t.id);
+  return { kids, n: pr.total, done: pr.done, pct: pr.pct, official: t.official != null ? t.official : null };
+}
+function qCountTag(t, n) {
+  return t.official != null && t.official !== n ? `<span class="q-off" title="Question count in your bank differs from the official count">official ${t.official}</span>` : "";
+}
+function qCrumb(subj) {
+  const path = qui.nodeId ? qbPath(qui.nodeId) : [];
+  const bits = [`<button class="q-cb ${path.length ? "" : "cur"}" data-q="node:">${esc(subj.name)}</button>`];
+  path.forEach((t, i) => bits.push(`<button class="q-cb ${i === path.length - 1 ? "cur" : ""}" data-q="node:${esc(t.id)}">${esc(t.name)}</button>`));
+  return `<nav class="q-crumb" aria-label="Current location">${bits.join('<span class="sep">›</span>')}</nav>`;
+}
+function qNodeCard(t) {
+  const s = qNodeStats(t), id = esc(t.id);
+  return `<article class="q-ncard">
+    <header>
+      <button class="q-ntitle" data-q="node:${id}">${esc(t.name)}</button>
+    </header>
+    <div class="q-nbody">
+      <div class="q-nprog"><b>${qPct(s.pct)}</b><small>${s.done}/${s.n} answered</small><div class="q-pbar"><i style="width:${Math.min(100, s.pct)}%"></i></div></div>
+      <dl class="q-nstat">
+        <div><dt>Subtopics</dt><dd>${s.kids.length}</dd></div>
+        <div><dt>Questions</dt><dd>${s.n} ${qCountTag(t, s.n)}</dd></div>
+      </dl>
+    </div>
+    <div class="q-nbtns">
+      <button class="btn sm" data-q="nodeq:${id}">All Questions</button>
+      ${s.kids.length ? `<button class="btn sm ghost" data-q="nodesub:${id}">All Subtopics</button>` : ""}
+      <button class="btn sm ghost" data-q="rand:${id}" ${s.n ? "" : "disabled"}>Random Quiz</button>
+    </div>
+  </article>`;
+}
+function qNodeQuestions(t, col) {
+  const list = qbQuestionsOf(t.id), pages = Math.max(1, Math.ceil(list.length / Q_PAGE));
+  qui.qpage = Math.min(Math.max(0, qui.qpage || 0), pages - 1);
+  const from = qui.qpage * Q_PAGE, shown = list.slice(from, from + Q_PAGE);
+  const deeper = qbChildren(t.id).length > 0;
+  const rows = shown.map((q, i) => {
+    const own = qbTopic(q.topicId), st = qb.stats[q.id];
+    return `<article class="q-mrow">
+      <div class="no">${qPad2(from + i + 1)}</div>
+      <div class="body">
+        <p class="qt">${esc(q.q)}</p>
+        <ol class="q-ro">${q.opts.map((o, j) => `<li class="${j === q.ans ? "ok" : ""}"><span class="k">${qL(j)}</span><span class="t">${esc(o)}</span></li>`).join("")}</ol>
+        ${q.exp ? `<p class="ex">${esc(q.exp)}</p>` : ""}
+        <span class="q-tmeta">${deeper && own ? `${esc(own.name)} · ` : ""}${st && st.seen ? `Seen ${st.seen}× · ${st.right || 0} right, ${st.wrong || 0} wrong` : "Not attempted yet"}</span>
+      </div>
+      <div class="q-tacts"><button class="q-link" data-q="manage:${esc(q.topicId)}">Edit</button></div>
+    </article>`;
+  }).join("");
+  const pager = pages > 1 ? `<div class="q-pager">
+    <button class="btn sm ghost" data-q="qpage:${qui.qpage - 1}" ${qui.qpage ? "" : "disabled"}>Previous</button>
+    <span>Page ${qui.qpage + 1} of ${pages} · ${from + 1}–${from + shown.length} of ${list.length}</span>
+    <button class="btn sm ghost" data-q="qpage:${qui.qpage + 1}" ${qui.qpage < pages - 1 ? "" : "disabled"}>Next</button>
+  </div>` : "";
+  return `${pager}<div class="q-mlist" style="--c:${col.c}">${list.length ? rows : `<div class="q-empty">No questions in ${esc(t.name)} yet. Press Add questions to paste some.</div>`}</div>${pager}`;
+}
+function qTreeLibrary(subj, col) {
+  if (qui.nodeId && !qbTopic(qui.nodeId)) qui.nodeId = null;
+  const node = qui.nodeId ? qbTopic(qui.nodeId) : null;
+  const kids = node ? qbChildren(node.id) : qbKids(subj.id, null);
+  const hasKids = kids.length > 0;
+  if (node && !hasKids) qui.ntab = "q";
+  if (!node) qui.ntab = "sub";
+  if (!["sub", "q"].includes(qui.ntab)) qui.ntab = hasKids ? "sub" : "q";
+  const tab = qui.ntab;
+  let head = "";
+  if (node) {
+    const s = qNodeStats(node), id = esc(node.id);
+    head = `<div class="q-subhead" style="--c:${col.c}">
+      <div><h3>${esc(node.name)}</h3>
+        <span class="eyebrow">${qPlural(s.n, "question")} ${qCountTag(node, s.n)} · ${qPlural(s.kids.length, "subtopic")} · ${qPct(s.pct)} answered</span>
+        <div class="q-pbar wide"><i style="width:${Math.min(100, s.pct)}%"></i></div></div>
+      <div class="q-subacts">
+        <button class="btn sm ghost" data-q="rand:${id}" ${s.n ? "" : "disabled"}>Random Quiz</button>
+        <button class="btn sm ghost" data-q="setnode:${id}" ${s.n ? "" : "disabled"}>Set up exam</button>
+        <button class="q-link" data-q="add:${id}">Add questions</button>
+        <button class="q-link" data-q="rename:${id}">Rename</button>
+        <button class="q-link" data-q="deltopic:${id}">Delete</button>
+      </div>
+    </div>
+    ${hasKids ? `<div class="seg q-ntabs"><button data-q="ntab:sub" class="${tab === "sub" ? "on" : ""}">Subtopics (${kids.length})</button><button data-q="ntab:q" class="${tab === "q" ? "on" : ""}">All Questions (${s.n})</button></div>` : ""}`;
+  } else {
+    head = `<div class="q-subhead" style="--c:${col.c}">
+      <div><h3>${esc(subj.name)}</h3><span class="eyebrow">${qPlural(kids.length, "topic")} · ${qPlural(qbSubjectQuestions(subj.id).length, "question")}</span></div>
+    </div>`;
+  }
+  const body = tab === "q" && node
+    ? qNodeQuestions(node, col)
+    : `<div class="q-ngrid">${kids.map(qNodeCard).join("") || `<div class="q-empty">Nothing here yet. Add the first subtopic below.</div>`}</div>`;
+  return `${qCrumb(subj)}${head}${body}
+  <div class="q-newtopic">
+    <input id="qNewTopic" placeholder="${node ? `New subtopic inside ${esc(node.name)}` : "New topic"}" maxlength="120" autocomplete="off" />
+    <button class="btn sm" data-q="newtopic">${node ? "Add subtopic" : "Add topic"}</button>
+  </div>`;
+}
 function qTopicRow(t, col) {
   const st = qbTopicStats(t.id), on = qui.sel.includes(t.id), id = esc(t.id);
   return `<div class="q-topic ${on ? "on" : ""}" style="--c:${col.c}">
@@ -72,8 +177,8 @@ function qLibrary() {
   const subj = qbSubject(qui.subj);
   const col = qColor(qui.subj);
   const topics = subj ? qbTopicsOf(subj.id) : [];
-  const subjQ = topics.reduce((n, t) => n + qbQuestionsOf(t.id).length, 0);
-  const selQ = qui.sel.reduce((n, id) => n + qbQuestionsOf(id).length, 0);
+  const subjQ = subj ? qbSubjectQuestions(subj.id).length : 0;
+  const selQ = qbScopeQuestions(qui.sel).length;
   const act = qb.active;
   const resume = act ? `
     <div class="q-resume">
@@ -104,7 +209,7 @@ function qLibrary() {
       <button class="btn sm ghost" data-q="bank">Questions Management</button>
     </div>
   </div>
-  ${subj ? `
+  ${subj && qbHasTree(subj.id) ? qTreeLibrary(subj, col) : subj ? `
   <div class="q-subhead" style="--c:${col.c}">
     <div><h3>${esc(subj.name)}</h3><span class="eyebrow">${qPlural(topics.length, "subtopic")} · ${qPlural(subjQ, "question")}</span></div>
     <div class="q-subacts">
@@ -370,7 +475,7 @@ function qImport() {
     <div class="q-imp-in">
       <div class="q-pick">
         <label class="field"><span class="eyebrow">Subject</span><select data-qin="imp.subjectId">${qb.subjects.map((s) => `<option value="${esc(s.id)}" ${s.id === im.subjectId ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
-        <label class="field"><span class="eyebrow">Subtopic</span><select data-qin="imp.topicId">${topics.map((t) => `<option value="${esc(t.id)}" ${t.id === im.topicId ? "selected" : ""}>${esc(t.name)}</option>`).join("")}<option value="__new__" ${isNew ? "selected" : ""}>+ New subtopic…</option></select></label>
+        <label class="field"><span class="eyebrow">Subtopic</span><select data-qin="imp.topicId">${topics.map((t) => `<option value="${esc(t.id)}" ${t.id === im.topicId ? "selected" : ""}>${esc(qTopicLabel(t))}</option>`).join("")}<option value="__new__" ${isNew ? "selected" : ""}>+ New subtopic…</option></select></label>
       </div>
       ${isNew ? `<label class="field"><span class="eyebrow">New subtopic name</span><input id="qNewName" data-qin="imp.newTopic" value="${esc(im.newTopic)}" placeholder="e.g. Percentage" maxlength="80" autocomplete="off" /></label>` : ""}
       <label class="field"><span class="eyebrow">Questions</span>
@@ -479,7 +584,7 @@ function qBank() {
           const n = qbQuestionsOf(t.id).length;
           const miss = qbQuestionsOf(t.id).filter((q) => !(q.exp || "").trim()).length;
           const on = b.topicId === t.id;
-          return `<div class="q-topic ${on ? "on" : ""}" style="--c:${qColor(t.subjectId).c}">
+          return `<div class="q-topic ${on ? "on" : ""}" style="--c:${qColor(t.subjectId).c};margin-left:${Math.min(4, qbDepth(t)) * 18}px">
             <button class="q-chk" data-q="banktopic:${esc(t.id)}" aria-pressed="${on}" aria-label="Show ${esc(t.name)}"><span class="bx"><svg viewBox="0 0 30 30"><path d="M6 17l7 7L25 5"/></svg></span></button>
             <div class="q-tmain">
               <button class="q-tname" data-q="banktopic:${esc(t.id)}">${esc(t.name)}</button>
@@ -573,7 +678,33 @@ document.addEventListener("click", (e) => {
   qui.flash = ""; qui.flashBad = false;
   const parts = t.dataset.q.split(":"), a = parts[0], before = qui.screen, im = qui.imp;
   switch (a) {
-    case "subj": qui.subj = parts[1]; break;
+    case "subj": qui.subj = parts[1]; qui.nodeId = null; qui.qpage = 0; break;
+    case "node": {
+      const tp = parts[1] ? qbTopic(parts[1]) : null;
+      qui.nodeId = tp ? tp.id : null; qui.qpage = 0;
+      qui.ntab = tp && !qbChildren(tp.id).length ? "q" : "sub";
+      break;
+    }
+    case "nodeq": { const tp = qbTopic(parts[1]); if (!tp) break; qui.nodeId = tp.id; qui.ntab = "q"; qui.qpage = 0; break; }
+    case "nodesub": { const tp = qbTopic(parts[1]); if (!tp) break; qui.nodeId = tp.id; qui.ntab = "sub"; qui.qpage = 0; break; }
+    case "ntab": qui.ntab = parts[1] === "q" ? "q" : "sub"; qui.qpage = 0; break;
+    case "qpage": qui.qpage = Math.max(0, +parts[1] || 0); break;
+    case "setnode": {
+      const tp = qbTopic(parts[1]); if (!tp) break;
+      if (!qbQuestionsOf(tp.id).length) { qFlash("There are no questions in this scope yet.", true); break; }
+      qui.sel = [tp.id]; qui.screen = "setup";
+      break;
+    }
+    case "rand": {
+      const tp = qbTopic(parts[1]); if (!tp) break;
+      const n = qbQuestionsOf(tp.id).length;
+      if (!n) { qFlash("There are no questions in this scope yet.", true); break; }
+      const s = qbBuildSession({ topicIds: [tp.id], count: Math.min(20, n), shuffleQ: true, shuffleO: false, filter: "all", mins: 0, mode: "practice" });
+      if (!s) { qFlash("No questions match.", true); break; }
+      if (qb.active && !confirm("Replace the exam that is in progress?")) return;
+      qb.active = s; qbSave(); qEnsureTick(); qui.screen = "run";
+      break;
+    }
     case "addsubj": {
       const name = prompt("Subject name (for example Bangla, GK, ICT)");
       if (name === null) return;
@@ -587,7 +718,7 @@ document.addEventListener("click", (e) => {
     case "clear": qui.sel = []; break;
     case "newtopic": {
       const inp = document.getElementById("qNewTopic");
-      const id = qbAddTopic(qui.subj, inp ? inp.value : "");
+      const id = qbAddTopic(qui.subj, inp ? inp.value : "", qbHasTree(qui.subj) ? qui.nodeId : null);
       if (!id) qFlash("Type a subtopic name first.", true); else qFlash("Subtopic added. Press Add on it to paste questions.");
       break;
     }
@@ -600,9 +731,11 @@ document.addEventListener("click", (e) => {
     }
     case "deltopic": {
       const tp = qbTopic(parts[1]); if (!tp) break;
-      const n = qbQuestionsOf(tp.id).length;
-      if (!confirm(`Delete "${tp.name}"${n ? ` and its ${qPlural(n, "question")}` : ""}? This cannot be undone.`)) return;
+      const n = qbQuestionsOf(tp.id).length, k = qbDescIds(tp.id).length - 1;
+      if (!confirm(`Delete "${tp.name}"${k ? `, its ${qPlural(k, "subtopic")}` : ""}${n ? ` and ${qPlural(n, "question")}` : ""}? This cannot be undone.`)) return;
+      const up = qbPid(tp) ? tp.parentId : null;
       qbDeleteTopic(tp.id);
+      if (qui.nodeId && !qbTopic(qui.nodeId)) { qui.nodeId = up; qui.ntab = "sub"; }
       break;
     }
     case "add": {
@@ -637,7 +770,7 @@ document.addEventListener("click", (e) => {
       break;
     case "newexam": qui.screen = "library"; break;
     case "setup": {
-      const n = qui.sel.reduce((c, id) => c + qbQuestionsOf(id).length, 0);
+      const n = qbScopeQuestions(qui.sel).length;
       if (!n) { qFlash("Tick a subtopic that has questions.", true); break; }
       qui.screen = "setup";
       break;

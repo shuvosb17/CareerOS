@@ -7,16 +7,101 @@ const QB_LETTERS = "ABCDE";
 const QB_BN = "কখগঘঙ";
 const QB_ATTEMPT_LIMIT = 15;
 
+/* Job Solution > Math as a tree of question scopes. official = count from the source screenshots.
+   A node's scope is every question attached to it or to any node below it. */
+const _n = (name, official, children) => ({ name, official, children: children || [] });
+const JOB_MATH_TREE = [
+  _n("Math", null, [
+    _n("পাটিগণিত", 2072, [
+      _n("বাস্তব সংখ্যা, গড়, ভগ্নাংশ, ল.সা.গু ও গ.সা.গু", 889, [
+        _n("বাস্তব সংখ্যা, গড় ও ভগ্নাংশ", 270),
+        _n("ল.সা.গু ও গ.সা.গু", 41),
+      ]),
+      _n("শতকরা, সরল ও যৌগিক মুনাফা, লাভ-ক্ষতি", 652, [
+        _n("শতকরা", 117),
+        _n("সরল ও যৌগিক মুনাফা", 35),
+        _n("লাভ-ক্ষতি", 52),
+      ]),
+      _n("অংশীদারী হিসাব, অনুপাত ও সমানুপাত", 201),
+      _n("ঐকিক নিয়ম", 205),
+      _n("বয়স ও পরিমাপ সংক্রান্ত সমস্যা", 76),
+      _n("নৌকা, ট্রেন, সময় ও গতিবেগ সংক্রান্ত সমস্যা", 39),
+      _n("কাজ, নল ও চৌবাচ্চা সংক্রান্ত সমস্যা", 22),
+    ]),
+    _n("বীজগণিত", 1504, [
+      _n("বীজগাণিতিক সূত্রাবলি ও এর প্রয়োগ", 334),
+      _n("বহুপদী উৎপাদক ও এর বিশ্লেষণ", 89),
+      _n("সরল ও দ্বিপদী সমীকরণ এবং সরল সহসমীকরণ", 387),
+      _n("সরল ও দ্বিপদী অসমতা", 49),
+      _n("সূচক ও লগারিদম", 284),
+      _n("ধারা", 137, [
+        _n("সমান্তর ধারা", 72),
+        _n("গুণোত্তর ধারা", 33),
+      ]),
+      _n("সেট, ফাংশন ও ভেনচিত্র", 107),
+      _n("বিন্যাস ও সমাবেশ", 52),
+      _n("পরিসংখ্যান ও সম্ভাব্যতা", 64),
+    ]),
+    _n("জ্যামিতি", 988, [
+      _n("রেখা, কোণ ও বৃত্ত সম্পর্কিত সমস্যা ও সমাধান", 340),
+      _n("ত্রিভুজ সংক্রান্ত সমস্যা ও সমাধান", 197),
+      _n("চতুর্ভুজ সংক্রান্ত সমস্যা ও সমাধান", 147),
+      _n("পিথাগোরাসের উপপাদ্য এবং অন্যান্য বহুভুজ সংক্রান্ত সমস্যা ও সমাধান", 37),
+      _n("ত্রিকোণমিতি", 102),
+      _n("পরিমিতি", 197),
+    ]),
+  ]),
+];
+const qbNorm = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
+
 function qbDefault() {
   return {
-    v: 2,
-    subjects: [{ id: "math", name: "Math" }, { id: "eng", name: "English" }, { id: "it", name: "IT" }],
+    v: 5,
+    subjects: [
+      { id: "math", name: "Math" },
+      { id: "eng", name: "English" },
+      { id: "it", name: "IT" },
+      { id: "job", name: "Job Solution" },
+    ],
     topics: [],
     questions: [],
     attempts: [],
     stats: {},
     active: null,
   };
+}
+
+// Idempotent. Builds the Job Solution > Math tree. Older flat topics (v4: group/parent strings)
+// keep their ids, so questions you already pasted stay attached.
+function qbSeedJobMath(d) {
+  if (!d.subjects.some((s) => s.id === "job" || String(s.name).trim().toLowerCase() === "job solution")) {
+    d.subjects.push({ id: "job", name: "Job Solution" });
+  }
+  const job = d.subjects.find((s) => s.id === "job") || d.subjects.find((s) => String(s.name).trim().toLowerCase() === "job solution");
+  if (!job) return;
+  const sid = job.id;
+  const legacy = d.topics.filter((t) => t.subjectId === sid && t.group && !t.parentId);
+  const claimed = new Set();
+  const qbPidIn = (dd, t) => !!(t.parentId && dd.topics.some((x) => x.id === t.parentId));
+  const mkId = () => "top" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const walk = (nodes, parentId, trail) => nodes.forEach((nd, i) => {
+    let t = d.topics.find((x) => x.subjectId === sid && (x.parentId || null) === parentId && qbNorm(x.name) === qbNorm(nd.name));
+    if (!t && trail.length >= 2) {
+      const cat = trail[1], par = trail[2] || "";
+      t = legacy.find((x) => !claimed.has(x.id) && qbNorm(x.name) === qbNorm(nd.name) && qbNorm(x.group) === qbNorm(cat) && qbNorm(x.parent || "") === qbNorm(par));
+    }
+    // fallback: an unattached topic with the same name (keeps its id and questions)
+    if (!t) t = d.topics.find((x) => x.subjectId === sid && !qbPidIn(d, x) && !claimed.has(x.id) && qbNorm(x.name) === qbNorm(nd.name));
+    if (!t) { t = { id: mkId(), subjectId: sid, name: nd.name }; d.topics.push(t); }
+    claimed.add(t.id);
+    t.parentId = parentId;
+    t.order = i;
+    if (nd.official != null) t.official = nd.official;
+    delete t.group; delete t.parent; delete t.area;
+    walk(nd.children, t.id, trail.concat(nd.name));
+  });
+  walk(JOB_MATH_TREE, null, []);
+  d.topics.forEach((t) => { if (t.subjectId === sid) { delete t.group; delete t.parent; delete t.area; } });
 }
 
 const qb = (() => {
@@ -26,15 +111,27 @@ const qb = (() => {
       const d = Object.assign(qbDefault(), raw);
       if (!Array.isArray(d.attempts)) d.attempts = [];
       if (!d.stats || typeof d.stats !== "object") d.stats = {};
-      // v2 adds the IT subject once, for banks saved before the IT lane existed. Your own questions are untouched.
+      // v2 adds IT; v3 adds Job Solution; v5 makes topics a tree and seeds Job Solution > Math.
       if (!(raw.v >= 2)) {
         if (!d.subjects.some((s) => s.id === "it" || String(s.name).trim().toLowerCase() === "it")) d.subjects.push({ id: "it", name: "IT" });
         d.v = 2;
       }
+      if (!(raw.v >= 3)) {
+        if (!d.subjects.some((s) => s.id === "job" || String(s.name).trim().toLowerCase() === "job solution")) {
+          d.subjects.push({ id: "job", name: "Job Solution" });
+        }
+        d.v = 3;
+      }
+      if (!(raw.v >= 5)) {
+        qbSeedJobMath(d);
+        d.v = 5;
+      }
       return d;
     }
   } catch (e) { /* fall through to defaults */ }
-  return qbDefault();
+  const fresh = qbDefault();
+  qbSeedJobMath(fresh);
+  return fresh;
 })();
 
 let qbSaveFailed = false;
@@ -43,10 +140,10 @@ function qbSave() {
   catch (e) { qbSaveFailed = true; }
   return !qbSaveFailed;
 }
+qbSave(); // persist v4 Job Math seed / subject migrations
 
 const qbId = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const bnDigits = (s) => String(s).replace(/[০-৯]/g, (d) => "০১২৩৪৫৬৭৮৯".indexOf(d));
-const qbNorm = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 function qbShuffle(a) {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
@@ -231,8 +328,54 @@ function qbQuestionsToText(list) {
 /* ---------- bank operations ---------- */
 const qbSubject = (id) => qb.subjects.find((s) => s.id === id);
 const qbTopic = (id) => qb.topics.find((t) => t.id === id);
-const qbTopicsOf = (sid) => qb.topics.filter((t) => t.subjectId === sid);
-const qbQuestionsOf = (tid) => qb.questions.filter((q) => q.topicId === tid);
+/* ---------- topic tree ---------- */
+// A topic whose parent is missing counts as a root, so nothing can become unreachable.
+const qbPid = (t) => (t && t.parentId && qb.topics.some((x) => x.id === t.parentId) ? t.parentId : null);
+function qbKids(sid, parentId) {
+  return qb.topics
+    .map((t, i) => ({ t, i }))
+    .filter((x) => x.t.subjectId === sid && qbPid(x.t) === (parentId || null))
+    .sort((a, b) => (a.t.order != null ? a.t.order : 1e6 + a.i) - (b.t.order != null ? b.t.order : 1e6 + b.i))
+    .map((x) => x.t);
+}
+const qbChildren = (id) => { const p = qbTopic(id); return p ? qbKids(p.subjectId, id) : []; };
+// depth-first list of every topic in a subject, parents before children
+function qbTopicsOf(sid) {
+  const out = [], seen = new Set();
+  const walk = (pid) => qbKids(sid, pid).forEach((t) => { if (seen.has(t.id)) return; seen.add(t.id); out.push(t); walk(t.id); });
+  walk(null);
+  return out;
+}
+// the node itself plus everything below it
+function qbDescIds(id) {
+  const out = [], seen = new Set();
+  const walk = (x) => { if (seen.has(x)) return; seen.add(x); out.push(x); qbChildren(x).forEach((c) => walk(c.id)); };
+  if (qbTopic(id)) walk(id);
+  return out;
+}
+function qbPath(id) {
+  const out = [];
+  let t = qbTopic(id), guard = 0;
+  while (t && guard++ < 20) { out.unshift(t); t = qbPid(t) ? qbTopic(t.parentId) : null; }
+  return out;
+}
+const qbDepth = (t) => Math.max(0, qbPath(t.id).length - 1);
+const qbHasTree = (sid) => qb.topics.some((t) => t.subjectId === sid && qbPid(t));
+// Scope: questions attached to the node or to anything beneath it.
+function qbScopeQuestions(ids) {
+  const set = new Set();
+  (Array.isArray(ids) ? ids : [ids]).forEach((id) => qbDescIds(id).forEach((x) => set.add(x)));
+  return qb.questions.filter((q) => set.has(q.topicId));
+}
+const qbQuestionsOf = (tid) => qbScopeQuestions([tid]);
+const qbOwnQuestionsOf = (tid) => qb.questions.filter((q) => q.topicId === tid);
+const qbSubjectQuestions = (sid) => { const set = new Set(qbTopicsOf(sid).map((t) => t.id)); return qb.questions.filter((q) => set.has(q.topicId)); };
+// share of the scope answered at least once (right or wrong)
+function qbProgress(tid) {
+  const qs = qbQuestionsOf(tid);
+  const done = qs.filter((q) => { const s = qb.stats[q.id]; return s && ((s.right || 0) + (s.wrong || 0)) > 0; }).length;
+  return { total: qs.length, done, pct: qs.length ? (100 * done) / qs.length : 0 };
+}
 const qbClean = (s) => String(s || "").replace(/\s+/g, " ").trim();
 
 function qbAddSubject(name) {
@@ -251,12 +394,13 @@ function qbDeleteSubject(id) {
   qbSave();
   return true;
 }
-function qbAddTopic(subjectId, name) {
+function qbAddTopic(subjectId, name, parentId) {
   name = qbClean(name);
   if (!name || !qbSubject(subjectId)) return null;
-  const ex = qbTopicsOf(subjectId).find((t) => qbNorm(t.name) === qbNorm(name));
+  const pid = parentId && qbTopic(parentId) && qbTopic(parentId).subjectId === subjectId ? parentId : null;
+  const ex = qbKids(subjectId, pid).find((t) => qbNorm(t.name) === qbNorm(name));
   if (ex) return ex.id;
-  const t = { id: qbId("top"), subjectId, name };
+  const t = { id: qbId("top"), subjectId, name, parentId: pid, order: qbKids(subjectId, pid).length };
   qb.topics.push(t);
   qbSave();
   return t.id;
@@ -269,11 +413,12 @@ function qbRenameTopic(id, name) {
   qbSave();
   return true;
 }
+// removes the topic, everything below it, and all their questions
 function qbDeleteTopic(id) {
-  const ids = new Set(qbQuestionsOf(id).map((q) => q.id));
-  ids.forEach((qid) => delete qb.stats[qid]);
-  qb.questions = qb.questions.filter((q) => q.topicId !== id);
-  qb.topics = qb.topics.filter((t) => t.id !== id);
+  const gone = new Set(qbDescIds(id));
+  qb.questions.filter((q) => gone.has(q.topicId)).forEach((q) => delete qb.stats[q.id]);
+  qb.questions = qb.questions.filter((q) => !gone.has(q.topicId));
+  qb.topics = qb.topics.filter((t) => !gone.has(t.id));
   qbSave();
 }
 function qbAddQuestions(topicId, items) {
@@ -297,15 +442,15 @@ function qbDeleteQuestion(id) {
   delete qb.stats[id];
   qbSave();
 }
-function qbTopicStats(tid) {
-  const qs = qbQuestionsOf(tid);
+function qbTopicStats(tid, own) {
+  const qs = own ? qbOwnQuestionsOf(tid) : qbQuestionsOf(tid);
   let right = 0, wrong = 0;
   qs.forEach((q) => { const s = qb.stats[q.id]; if (s) { right += s.right || 0; wrong += s.wrong || 0; } });
   const attempted = right + wrong;
   return { n: qs.length, attempted, acc: attempted ? Math.round((100 * right) / attempted) : null };
 }
 function qbPoolCounts(topicIds) {
-  const pool = qb.questions.filter((q) => topicIds.includes(q.topicId));
+  const pool = qbScopeQuestions(topicIds);
   return {
     all: pool.length,
     unseen: pool.filter((q) => !(qb.stats[q.id] && qb.stats[q.id].seen)).length,
@@ -352,8 +497,8 @@ function qbTag(acc, attempted, open) {
 // weakest first; each subject carries its subtopics
 function qbWeakness() {
   const rows = qb.subjects.map((s) => {
-    const topics = qbTopicsOf(s.id).map((t) => {
-      const ts = qbTopicStats(t.id);
+    const topics = qbTopicsOf(s.id).filter((t) => qbOwnQuestionsOf(t.id).length || !qbChildren(t.id).length).map((t) => {
+      const ts = qbTopicStats(t.id, true);
       const open = qbMistakes("open").filter((m) => m.q.topicId === t.id).length;
       return { id: t.id, name: t.name, n: ts.n, attempted: ts.attempted, acc: ts.acc, open, tag: qbTag(ts.acc, ts.attempted, open) };
     });
@@ -388,7 +533,7 @@ function qbBuildSession(o) {
     const want = new Set(o.onlyIds);
     pool = qb.questions.filter((q) => want.has(q.id));
   } else {
-    pool = qb.questions.filter((q) => o.topicIds.includes(q.topicId));
+    pool = qbScopeQuestions(o.topicIds);
     if (o.filter === "unseen") pool = pool.filter((q) => !(qb.stats[q.id] && qb.stats[q.id].seen));
     else if (o.filter === "wrong") pool = pool.filter((q) => qb.stats[q.id] && qb.stats[q.id].last === "w");
   }
@@ -490,12 +635,22 @@ function qbImportJSON(text, mode) {
     if (!ex) { ex = { id: s.id, name: s.name }; qb.subjects.push(ex); }
     subMap[s.id] = ex.id;
   });
-  d.topics.forEach((t) => {
-    if (!t || !t.id || !t.name) return;
+  // parents first, so a child can find or join its parent
+  const byId = {};
+  d.topics.forEach((t) => { if (t && t.id) byId[t.id] = t; });
+  const depthOf = (t) => { let n = 0, x = t; while (x && x.parentId && byId[x.parentId] && n < 20) { n++; x = byId[x.parentId]; } return n; };
+  d.topics.filter((t) => t && t.id && t.name).sort((a, b) => depthOf(a) - depthOf(b)).forEach((t) => {
     const sid = subMap[t.subjectId] || t.subjectId;
     if (!qbSubject(sid)) return;
-    let ex = qb.topics.find((x) => x.id === t.id && x.subjectId === sid) || qb.topics.find((x) => x.subjectId === sid && qbNorm(x.name) === qbNorm(t.name));
-    if (!ex) { ex = { id: t.id, subjectId: sid, name: t.name }; qb.topics.push(ex); }
+    const pid = t.parentId ? topMap[t.parentId] || null : null;
+    let ex = qb.topics.find((x) => x.id === t.id && x.subjectId === sid) ||
+      qb.topics.find((x) => x.subjectId === sid && (x.parentId || null) === pid && qbNorm(x.name) === qbNorm(t.name));
+    if (!ex) {
+      ex = { id: t.id, subjectId: sid, name: t.name, parentId: pid };
+      if (t.order != null) ex.order = t.order;
+      if (t.official != null) ex.official = t.official;
+      qb.topics.push(ex);
+    }
     topMap[t.id] = ex.id;
   });
   const ids = new Set(qb.questions.map((q) => q.id));
