@@ -27,7 +27,10 @@ const state = (() => {
   return fresh;
 })();
 const ui = { view: "today", lane: "all", resFilter: "all", drawer: null, laneScroll: null, clockAdd: null };
-const save = () => localStorage.setItem("bcs-ledger", JSON.stringify(state));
+const save = () => {
+  try { localStorage.setItem("bcs-ledger", JSON.stringify(state)); } catch (e) { /* ignore */ }
+  if (window.Sync && typeof Sync.queueLedger === "function") Sync.queueLedger();
+};
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -788,5 +791,10 @@ $("themeToggle").addEventListener("click", () => setTheme(document.documentEleme
 setTheme(localStorage.getItem("bcs-theme") === "dark");
 
 $("mastDate").textContent = `${today0.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · ${TODAY >= 1 ? `Day ${TODAY} of ${TOTAL_DAYS}` : `Day 1 is ${fmt(1, { day: "numeric", month: "long" })}`}`;
-renderAll();
-setView(location.hash.slice(1));
+
+window.startCareerApp = function () {
+  if (window.__careerStarted) { renderAll(); return; }
+  window.__careerStarted = true;
+  renderAll();
+  setView(location.hash.slice(1));
+};

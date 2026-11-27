@@ -1,6 +1,6 @@
 # Handoff: CareerOS / “Two Hundred Days”
 
-Last updated: 27 Nov 2026
+Last updated: 27 Nov 2026 (Supabase sync)
 
 ## 1. Goal and status
 
@@ -9,12 +9,14 @@ Personal BCS and technical-government-job prep dashboard. It is a **live, single
 - **Subjects in the plan:** Math, English, and IT (IT is the main job target).
 - **Question practice:** Exam tab + Mistake Arena, with a hierarchical Job Solution Math bank.
 - **Hours:** tracked only by subject stopwatches (timer-only; no estimate strip).
+- **Sync:** durable data in **Supabase** (CareerOS org / project); UI on **Vercel**.
 
 | | |
 |---|---|
 | **Live** | https://two-hundred-days.vercel.app |
 | **GitHub** | https://github.com/shuvosb17/CareerOS (`main`) |
-| **Vercel project** | `two-hundred-days` (linked to that repo; production aliases include `two-hundred-days.vercel.app` and `two-hundred-days-git-main-shuvo-s-projects17.vercel.app`) |
+| **Vercel project** | `two-hundred-days` |
+| **Supabase** | org CareerOS · project `nlcnxslbkddkvhxswlmr` · https://nlcnxslbkddkvhxswlmr.supabase.co |
 | **Local work copy** | `E:\Career Track\BCS Site\design\` |
 | **Deploy copy** | flat files at repo root (same names as `design/`). Sync by copying `design/*` into a clone, then commit/push. Do **not** commit `.env.local`. |
 
@@ -69,15 +71,17 @@ Printed study ledger. Keep unless the user asks otherwise.
 - **Type:** Fraunces, Instrument Sans, DM Mono, Noto Serif Bengali.
 - **Shapes:** square corners, hairline rules, hard offset shadows. Avoid generic AI looks (purple gradients, cream+terracotta default, broadsheet clutter, pill clusters).
 
-## 6. Persistence
+## 6. Persistence and sync
 
-| Key | Contents |
+| Layer | What |
 |---|---|
-| `bcs-ledger` | `{ v:2, checks, over, notes, conf, resProg, customRes, sessions, time, run }` — day checks, confidence, shelf progress, focus sessions, **per-day subject seconds** (`time`), running stopwatch (`run`). |
-| `bcs-qbank` | `{ v:5, subjects, topics, questions, attempts, stats, active }` — question bank. Migrations: v2 IT subject, v3 Job Solution subject, **v5 Job Math tree** (`parentId` / `order` / `official`). |
-| `bcs-theme` | `light` \| `dark`. |
+| **Supabase** | Shared workspace content (`subjects`, `topics`, `questions`) + per-user `question_stats`, `attempts`, `ledgers`. Schema: `design/supabase/schema.sql`. |
+| **Config** | `config.js` → `window.__ENV.SUPABASE_URL` + `SUPABASE_ANON_KEY` (publishable key). See `config.example.js`. |
+| **Client** | `sync.js` + `auth-ui.js` (sign-in gate, outbox, first-login migrate from localStorage). |
+| **Local cache** | `bcs-ledger`, `bcs-qbank` still written as offline cache; `bcs-theme` stays device-local; timer `run` stays device-local. |
+| **MCP** | `.cursor/mcp.json` points at CareerOS project (authenticate Supabase MCP once in Cursor). |
 
-Export/import for the bank lives under **Questions Management** (JSON). Ledger has no full export yet.
+Export/import for the bank still lives under **Questions Management** (JSON). Second person: create Auth user, then insert into `workspace_members` as `member`.
 
 ## 7. Subject stopwatches
 

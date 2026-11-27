@@ -10,14 +10,41 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <div id="authGate" class="auth-gate" hidden>
+    <div class="auth-card">
+      <p class="eyebrow">CareerOS</p>
+      <h2 class="auth-title">Two Hundred <em>Days</em></h2>
+      <div data-auth-cfg hidden>
+        <p class="auth-lead">Cloud sync needs your Supabase URL and anon key in <code>config.js</code> (see <code>config.example.js</code>). Run <code>supabase/schema.sql</code> in the SQL editor first.</p>
+        <button type="button" class="btn" data-auth-dismiss>Continue on this device</button>
+      </div>
+      <form data-auth-form data-mode="signin">
+        <p class="auth-lead">Sign in to sync the bank, timers, and progress across your devices.</p>
+        <label class="auth-field">Email<input name="email" type="email" autocomplete="username" required /></label>
+        <label class="auth-field">Password<input name="password" type="password" autocomplete="current-password" required minlength="6" /></label>
+        <p id="authErr" class="auth-err" hidden></p>
+        <div class="auth-actions">
+          <button type="submit" class="btn" data-auth-submit>Sign in</button>
+          <button type="button" class="btn ghost" data-auth-switch>Need an account? Sign up</button>
+        </div>
+        <button type="button" class="btn ghost auth-skip" data-auth-skip>Use this device only</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="appRoot">
   <header class="mast">
     <div class="wrap">
       <div class="mast-top eyebrow">
         <span id="mastDate"></span>
+        <span id="syncChip" class="sync-chip" data-state="boot" hidden>Starting…</span>
       </div>
       <div class="mast-title">
         <h1 class="title">Two Hundred <em>Days</em></h1>
         <div class="mast-actions">
+          <span id="authUser" class="auth-user" hidden><span data-email></span>
+            <button type="button" class="btn ghost sm" data-signout>Sign out</button>
+          </span>
           <button class="btn ghost hide-s" id="themeToggle">Night</button>
           <button class="btn" id="openToday">Open today</button>
         </div>
@@ -48,15 +75,20 @@
     <section class="view" id="view-arena"></section>
     <section class="view" id="view-it"></section>
   </main>
+  </div>
 
   <div class="scrim" id="scrim"></div>
   <aside class="drawer" id="drawer" aria-label="Details"></aside>
 
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.84.0/dist/umd/supabase.min.js"></script>
+  <script src="sync.js"></script>
   <script src="it-syllabus.js"></script>
   <script src="data.js"></script>
   <script src="exams.js"></script>
   <script src="exam-ui.js"></script>
   <script src="arena-ui.js"></script>
   <script src="app.js"></script>
+  <script src="auth-ui.js"></script>
 </body>
 </html>

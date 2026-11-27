@@ -138,9 +138,10 @@ let qbSaveFailed = false;
 function qbSave() {
   try { localStorage.setItem(QB_KEY, JSON.stringify(qb)); qbSaveFailed = false; }
   catch (e) { qbSaveFailed = true; }
+  if (window.Sync && typeof Sync.queueQbank === "function") Sync.queueQbank();
   return !qbSaveFailed;
 }
-qbSave(); // persist v4 Job Math seed / subject migrations
+qbSave(); // persist Job Math seed / subject migrations
 
 const qbId = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const bnDigits = (s) => String(s).replace(/[০-৯]/g, (d) => "০১২৩৪৫৬৭৮৯".indexOf(d));
@@ -514,6 +515,7 @@ function qbWeakness() {
 function qbMaster(qid) {
   const st = qb.stats[qid]; if (!st || !(st.wrong > 0)) return;
   st.mastered = true; st.streak = QB_MASTER_STREAK; qbSave();
+  if (window.Sync && typeof Sync.queueStats === "function") Sync.queueStats([qid]);
 }
 function qbReopen(qid) {
   const st = qb.stats[qid]; if (!st) return;
@@ -600,6 +602,10 @@ function qbFinish(s) {
   qb.attempts = qb.attempts.slice(0, QB_ATTEMPT_LIMIT);
   qb.active = null;
   qbSave();
+  if (window.Sync) {
+    if (typeof Sync.queueStats === "function") Sync.queueStats(s.items.map((it) => it.id));
+    if (typeof Sync.queueAttempts === "function") Sync.queueAttempts();
+  }
   return att;
 }
 
