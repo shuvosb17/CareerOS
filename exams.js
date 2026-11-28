@@ -71,6 +71,53 @@ function qbDefault() {
   };
 }
 
+/* Job Solution > IT top-level subtopics (Compact IT Job Solution index, website-based MCQ sets excluded). */
+const JOB_IT_TOPICS = [
+  "Computer Fundamental / Introduction to Computer Systems",
+  "Computer Programming (Structured & OOP)",
+  "Programming in Java",
+  "Data Structures & Algorithm",
+  "Database Management System / Database Systems",
+  "Data Communication",
+  "Computer Networking",
+  "Digital Electronics / Digital System / Digital Logic Design",
+  "Operating System",
+  "Basic Linux",
+  "Software Engineering",
+  "Software Architecture / Information System Design",
+  "Computer Architecture & Organization",
+  "Microprocessor & Interfacing, Assembly Language",
+  "Web Technology (HTML, CSS, PHP & JavaScript)",
+  "Cyber Security / Information Security",
+  "Internet of Things (IOT)",
+  "Cloud Computing",
+  "Artificial Intelligence",
+  "Discrete Mathematics",
+  "Compiler Design",
+  "Automata Theory / Theory of Computation & Basic Graph Theory",
+  "Very Large-Scale Integration (VLSI)",
+  "Numerical Analysis",
+  "Basic Electronics",
+  "Electrical Circuits",
+];
+
+// Idempotent. Seeds Job Solution > IT subtopics. Safe to run on every load.
+function qbSeedJobIT(d) {
+  const job = d.subjects.find((s) => s.id === "job" || String(s.name).trim().toLowerCase() === "job solution");
+  if (!job) return;
+  const sid = job.id;
+  const mkId = () => "top" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  // Find or create the "IT" parent node under Job Solution
+  let itNode = d.topics.find((t) => t.subjectId === sid && !t.parentId && qbNorm(t.name) === qbNorm("IT"));
+  if (!itNode) { itNode = { id: mkId(), subjectId: sid, name: "IT", parentId: null, order: 1 }; d.topics.push(itNode); }
+  const itId = itNode.id;
+  JOB_IT_TOPICS.forEach((name, i) => {
+    const ex = d.topics.find((t) => t.subjectId === sid && t.parentId === itId && qbNorm(t.name) === qbNorm(name));
+    if (!ex) d.topics.push({ id: mkId(), subjectId: sid, name, parentId: itId, order: i });
+    else ex.order = i; // keep order consistent on re-seed
+  });
+}
+
 // Idempotent. Builds the Job Solution > Math tree. Older flat topics (v4: group/parent strings)
 // keep their ids, so questions you already pasted stay attached.
 function qbSeedJobMath(d) {
@@ -111,7 +158,7 @@ const qb = (() => {
       const d = Object.assign(qbDefault(), raw);
       if (!Array.isArray(d.attempts)) d.attempts = [];
       if (!d.stats || typeof d.stats !== "object") d.stats = {};
-      // v2 adds IT; v3 adds Job Solution; v5 makes topics a tree and seeds Job Solution > Math.
+      // v2 adds IT; v3 adds Job Solution; v5 makes topics a tree and seeds Job Solution > Math; v6 seeds Job Solution > IT.
       if (!(raw.v >= 2)) {
         if (!d.subjects.some((s) => s.id === "it" || String(s.name).trim().toLowerCase() === "it")) d.subjects.push({ id: "it", name: "IT" });
         d.v = 2;
@@ -126,11 +173,16 @@ const qb = (() => {
         qbSeedJobMath(d);
         d.v = 5;
       }
+      if (!(raw.v >= 6)) {
+        qbSeedJobIT(d);
+        d.v = 6;
+      }
       return d;
     }
   } catch (e) { /* fall through to defaults */ }
   const fresh = qbDefault();
   qbSeedJobMath(fresh);
+  qbSeedJobIT(fresh);
   return fresh;
 })();
 
@@ -141,7 +193,7 @@ function qbSave(localOnly) {
   if (!localOnly && window.Sync && typeof Sync.queueQbank === "function") Sync.queueQbank();
   return !qbSaveFailed;
 }
-qbSave(true); // persist Job Math seed / subject migrations
+qbSave(true); // persist Job Math seed, Job IT seed, subject migrations
 
 const qbId = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const bnDigits = (s) => String(s).replace(/[০-৯]/g, (d) => "০১২৩৪৫৬৭৮৯".indexOf(d));
