@@ -217,8 +217,9 @@
       if (t.official != null) o.official = t.official;
       return o;
     });
-    if (!bank.topics.length && typeof qbSeedJobMath === "function") {
-      qbSeedJobMath(bank);
+    if (!bank.topics.length) {
+      if (typeof qbSeedJobMath === "function") qbSeedJobMath(bank);
+      if (typeof qbSeedJobIT === "function") qbSeedJobIT(bank);
     }
     bank.questions = (questions || []).map((q) => ({
       id: q.id, topicId: q.topic_id, q: q.q, opts: q.opts, ans: q.ans, exp: q.exp || "", added: q.added || Date.now(),
@@ -231,7 +232,7 @@
       .sort((a, b) => (b.date || 0) - (a.date || 0))
       .slice(0, typeof QB_ATTEMPT_LIMIT === "number" ? QB_ATTEMPT_LIMIT : 15);
     bank.active = prevActive;
-    bank.v = 5;
+    bank.v = 7;
     try { localStorage.setItem("bcs-qbank", JSON.stringify(bank)); } catch (e) { /* cache full */ }
   }
 
@@ -399,6 +400,29 @@
     try { localStorage.setItem("bcs-qbank", JSON.stringify(qb)); } catch (e) { /* cache full */ }
   }
 
+  async function seedJobITIfNeeded(m) {
+    const SEED_V = 7;
+    if ((m && m.seedV >= SEED_V) || typeof qbSeedJobIT !== "function") return;
+    const bank = getQb();
+    if (!bank) return;
+    const added = qbSeedJobIT(bank) || [];
+    bank.v = SEED_V;
+    if (added.length) {
+      try { localStorage.setItem("bcs-qbank", JSON.stringify(bank)); } catch (e) { /* cache full */ }
+      const ws = Sync.workspaceId;
+      const rows = dedupBy(added.map((t) => mapTopicRow(ws, t)), (r) => r.id);
+      if (rows.length) {
+        try {
+          await upsertChunks("topics", rows, "workspace_id,id");
+        } catch (e) {
+          if (e && e.code === "23503") await pushFullBank();
+          else throw e;
+        }
+      }
+    }
+    setMeta({ seedV: SEED_V });
+  }
+
   async function syncOnBoot() {
     const m = meta();
     const ws = Sync.workspaceId;
@@ -411,13 +435,14 @@
         catch (e) { return null; }
       })();
       if (localQ && Array.isArray(localQ.questions)) {
+        Object.assign(qb, localQ);
         if (typeof qbSeedJobMath === "function" && !(localQ.v >= 5)) {
-          Object.assign(qb, localQ);
           qbSeedJobMath(qb);
-          qb.v = 5;
-        } else {
-          Object.assign(qb, localQ);
         }
+        if (typeof qbSeedJobIT === "function" && !(localQ.v >= 7)) {
+          qbSeedJobIT(qb);
+        }
+        qb.v = Math.max(Number(localQ.v) || 0, 7);
       }
       const localHasQuestions = Array.isArray(qb.questions) && qb.questions.length > 0;
       const cloudEmpty = !cloud.questions.length && !cloud.topics.length;
@@ -440,6 +465,7 @@
       } else {
         applyQbFromCloud(cloud.subjects, cloud.topics, cloud.questions, cloud.statsRows, cloud.attemptRows);
       }
+      await seedJobITIfNeeded(m);
 
       if (cloud.ledger) {
         applyLedgerFromCloud(cloud.ledger);
@@ -466,6 +492,7 @@
       if (hasLocalOnly) {
         mergeCloudIntoLocal(cloud);
         await pushFullBank();
+        await seedJobITIfNeeded(m);
         setMeta({ syncV: SYNC_SCHEMA_V });
         Sync._lastPullAt = Date.now();
         Sync._lastFp = fingerprint();
@@ -475,6 +502,7 @@
     if (!(m.syncV >= SYNC_SCHEMA_V)) setMeta({ syncV: SYNC_SCHEMA_V });
 
     applyQbFromCloud(cloud.subjects, cloud.topics, cloud.questions, cloud.statsRows, cloud.attemptRows);
+    await seedJobITIfNeeded(m);
     if (cloud.ledger) applyLedgerFromCloud(cloud.ledger);
     Sync._lastPullAt = Date.now();
     Sync._lastFp = fingerprint();
@@ -698,6 +726,7 @@
       await flushOutbox();
       const cloud = await pullAll();
       applyQbFromCloud(cloud.subjects, cloud.topics, cloud.questions, cloud.statsRows, cloud.attemptRows);
+      await seedJobITIfNeeded(meta());
       if (cloud.ledger) applyLedgerFromCloud(cloud.ledger);
       Sync._lastPullAt = Date.now();
       const fp = fingerprint();

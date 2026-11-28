@@ -56,7 +56,7 @@ const qbNorm = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+
 
 function qbDefault() {
   return {
-    v: 5,
+    v: 7,
     subjects: [
       { id: "math", name: "Math" },
       { id: "eng", name: "English" },
@@ -99,23 +99,36 @@ const JOB_IT_TOPICS = [
   "Numerical Analysis",
   "Basic Electronics",
   "Electrical Circuits",
+  "Acronym",
 ];
 
-// Idempotent. Seeds Job Solution > IT subtopics. Safe to run on every load.
+// Idempotent. Seeds Job Solution > IT subtopics and returns any newly created topic objects.
 function qbSeedJobIT(d) {
   const job = d.subjects.find((s) => s.id === "job" || String(s.name).trim().toLowerCase() === "job solution");
-  if (!job) return;
+  if (!job) return [];
   const sid = job.id;
+  const added = [];
+  const hasPid = (t) => !!(t.parentId && d.topics.some((x) => x.id === t.parentId));
   const mkId = () => "top" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   // Find or create the "IT" parent node under Job Solution
-  let itNode = d.topics.find((t) => t.subjectId === sid && !t.parentId && qbNorm(t.name) === qbNorm("IT"));
-  if (!itNode) { itNode = { id: mkId(), subjectId: sid, name: "IT", parentId: null, order: 1 }; d.topics.push(itNode); }
+  let itNode = d.topics.find((t) => t.subjectId === sid && !hasPid(t) && qbNorm(t.name) === qbNorm("IT"));
+  if (!itNode) {
+    itNode = { id: mkId(), subjectId: sid, name: "IT", parentId: null, order: 1 };
+    d.topics.push(itNode);
+    added.push(itNode);
+  }
   const itId = itNode.id;
   JOB_IT_TOPICS.forEach((name, i) => {
     const ex = d.topics.find((t) => t.subjectId === sid && t.parentId === itId && qbNorm(t.name) === qbNorm(name));
-    if (!ex) d.topics.push({ id: mkId(), subjectId: sid, name, parentId: itId, order: i });
-    else ex.order = i; // keep order consistent on re-seed
+    if (!ex) {
+      const node = { id: mkId(), subjectId: sid, name, parentId: itId, order: i };
+      d.topics.push(node);
+      added.push(node);
+    } else {
+      ex.order = i; // keep order consistent on re-seed
+    }
   });
+  return added;
 }
 
 // Idempotent. Builds the Job Solution > Math tree. Older flat topics (v4: group/parent strings)
@@ -173,9 +186,9 @@ const qb = (() => {
         qbSeedJobMath(d);
         d.v = 5;
       }
-      if (!(raw.v >= 6)) {
+      if (!(raw.v >= 7)) {
         qbSeedJobIT(d);
-        d.v = 6;
+        d.v = 7;
       }
       return d;
     }
