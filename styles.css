@@ -744,9 +744,38 @@ textarea.notes { width: 100%; min-height: 168px; margin-top: 10px; border: 0; ou
 .sync-chip[data-state="syncing"] { color: var(--it); border-color: var(--it); }
 .sync-chip[data-state="offline"], .sync-chip[data-state="error"] { color: var(--red); border-color: var(--red); }
 .sync-chip[hidden] { display: none !important; }
-.auth-user { display: inline-flex; align-items: center; gap: 8px; font: 500 11px/1 var(--mono); color: var(--ink-2); max-width: 220px; }
-.auth-user [data-email] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.auth-user { display: none; } /* legacy, replaced by .profile-wrap */
 .btn.sm { padding: 6px 10px; font-size: 12px; }
+
+/* ---------- Profile avatar + dropdown ---------- */
+.profile-wrap { position: relative; display: flex; align-items: center; }
+.profile-btn {
+  width: 34px; height: 34px; border: 1.5px solid var(--ink);
+  background: var(--ink); color: var(--paper);
+  display: grid; place-items: center; cursor: pointer;
+  flex-shrink: 0; transition: box-shadow .15s;
+}
+.profile-btn:hover { box-shadow: 2px 2px 0 var(--ink-3); }
+.profile-icon { font: 600 14px/1 var(--mono); letter-spacing: 0; text-transform: uppercase; }
+.profile-drop {
+  position: absolute; top: calc(100% + 8px); right: 0;
+  min-width: 200px; background: var(--sheet);
+  border: 1px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
+  padding: 14px 16px 12px; z-index: 60;
+}
+.profile-drop[hidden] { display: none !important; }
+.profile-email {
+  font: 500 11px/1.4 var(--mono); color: var(--ink-2);
+  word-break: break-all; margin: 0 0 10px;
+}
+.profile-rule { border: none; border-top: 1px solid var(--rule); margin: 0 0 10px; }
+.profile-signout {
+  display: block; width: 100%; text-align: left;
+  font: 600 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase;
+  color: var(--red); padding: 6px 0; cursor: pointer; background: none; border: none;
+}
+.profile-signout:hover { text-decoration: underline; }
+.profile-wrap[hidden] { display: none !important; }
 .auth-gate {
   position: fixed; inset: 0; z-index: 80; display: grid; place-items: center;
   padding: 24px; background: color-mix(in srgb, var(--paper) 88%, transparent);
@@ -771,6 +800,6 @@ textarea.notes { width: 100%; min-height: 168px; margin-top: 10px; border: 0; ou
 .auth-skip { margin-top: 14px; width: 100%; }
 .auth-err { color: var(--red); font-size: 13px; margin: 8px 0; }
 @media (max-width: 700px) {
-  .auth-user { display: none; }
+  .profile-wrap { display: none; }
   .mast-actions { flex-wrap: wrap; justify-content: flex-end; }
 }

@@ -30,13 +30,17 @@
   }
 
   function paintUser() {
-    const el = document.getElementById("authUser");
-    if (!el) return;
+    const wrap = document.getElementById("authUser");
+    const initial = document.getElementById("profileInitial");
+    const emailEl = document.getElementById("profileEmail");
+    if (!wrap) return;
     if (Sync.user && Sync.user.email) {
-      el.hidden = false;
-      el.querySelector("[data-email]").textContent = Sync.user.email;
+      wrap.hidden = false;
+      const email = Sync.user.email;
+      if (initial) initial.textContent = email[0].toUpperCase();
+      if (emailEl) emailEl.textContent = email;
     } else {
-      el.hidden = true;
+      wrap.hidden = true;
     }
   }
 
@@ -129,6 +133,24 @@
     });
 
     document.addEventListener("click", async (e) => {
+      // Profile button: toggle dropdown
+      if (e.target.closest("#profileBtn")) {
+        const drop = document.getElementById("profileDrop");
+        const btn = document.getElementById("profileBtn");
+        const open = !drop.hidden;
+        drop.hidden = open;
+        btn.setAttribute("aria-expanded", String(!open));
+        return;
+      }
+      // Click outside dropdown: close it
+      if (!e.target.closest("#authUser")) {
+        const drop = document.getElementById("profileDrop");
+        const btn = document.getElementById("profileBtn");
+        if (drop && !drop.hidden) {
+          drop.hidden = true;
+          if (btn) btn.setAttribute("aria-expanded", "false");
+        }
+      }
       const chip = e.target.closest("#syncChip");
       if (chip) {
         if (Sync.status === "need-auth") { showGate("auth"); return; }

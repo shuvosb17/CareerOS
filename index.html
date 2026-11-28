@@ -41,10 +41,17 @@
       </div>
       <div class="mast-title">
         <h1 class="title">Two Hundred <em>Days</em></h1>
-        <div class="mast-actions">
-          <span id="authUser" class="auth-user" hidden><span data-email></span>
-            <button type="button" class="btn ghost sm" data-signout>Sign out</button>
-          </span>
+          <div class="mast-actions">
+          <div id="authUser" class="profile-wrap" hidden>
+            <button class="profile-btn" id="profileBtn" aria-haspopup="true" aria-expanded="false" title="Account">
+              <span class="profile-icon" id="profileInitial">?</span>
+            </button>
+            <div class="profile-drop" id="profileDrop" hidden>
+              <p class="profile-email" id="profileEmail"></p>
+              <hr class="profile-rule">
+              <button type="button" class="profile-signout" data-signout>Sign out</button>
+            </div>
+          </div>
           <button class="btn ghost hide-s" id="themeToggle">Night</button>
           <button class="btn" id="openToday">Open today</button>
         </div>
