@@ -232,7 +232,7 @@
       .sort((a, b) => (b.date || 0) - (a.date || 0))
       .slice(0, typeof QB_ATTEMPT_LIMIT === "number" ? QB_ATTEMPT_LIMIT : 15);
     bank.active = prevActive;
-    bank.v = 8;
+    bank.v = 9;
     try { localStorage.setItem("bcs-qbank", JSON.stringify(bank)); } catch (e) { /* cache full */ }
   }
 
@@ -424,11 +424,11 @@
   }
 
   async function seedCompFundIfNeeded(m) {
-    const CF_V = 8;
-    if ((m && m.seedV >= CF_V) || typeof qbReplaceCompFundV8 !== "function") return;
+    const CF_V = 9;
+    if ((m && m.seedV >= CF_V) || typeof qbReplaceCompFundV9 !== "function") return;
     const bank = getQb();
     if (!bank) return;
-    const res = qbReplaceCompFundV8(bank) || { deleted: [], added: [] };
+    const res = qbReplaceCompFundV9(bank) || { deleted: [], added: [] };
     bank.v = CF_V;
     if (res.deleted.length || res.added.length) {
       try { localStorage.setItem("bcs-qbank", JSON.stringify(bank)); } catch (e) { /* cache full */ }

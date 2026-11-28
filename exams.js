@@ -56,7 +56,7 @@ const qbNorm = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+
 
 function qbDefault() {
   return {
-    v: 8,
+    v: 9,
     subjects: [
       { id: "math", name: "Math" },
       { id: "eng", name: "English" },
@@ -133,156 +133,163 @@ function qbSeedJobIT(d) {
 
 const SEED_CF_QUESTIONS = [
   {
-    id: "q_it_cf_01",
-    q: "A light sensitive device that converts drawing, printed text or other images into digital form is—",
-    opts: ["Keyboard", "Plotter", "Scanner", "OMR"],
+    id: "q_it_cf2_01",
+    q: "নিচের কোন ডিভাইসটি ইনপুট ও আউটপুট ডিভাইস হিসেবে কাজ করে? (44th BCS)",
+    opts: ["Scanner", "Mouse", "Touch Screen", "Projector"],
     ans: 2,
-    exp: "A scanner is an optical input device that converts physical documents, photographs, drawings, and printed materials into digital form. The captured information can then be stored, edited, or processed by a computer. An OMR is specifically designed to detect marked areas on forms, while a scanner captures the overall image. Therefore, the correct answer is Scanner.",
+    exp: "A touch screen একইসাথে input এবং output device হিসেবে কাজ করে। এটি screen-এর মাধ্যমে তথ্য প্রদর্শন করে, তাই এটি output device। আবার ব্যবহারকারী screen-এ touch করে command বা data প্রদান করতে পারে, তাই এটি input device-ও। Scanner, mouse এবং projector মূলত input অথবা output-এর নির্দিষ্ট ভূমিকা পালন করে।",
   },
   {
-    id: "q_it_cf_02",
-    q: "In how many generations a computer can be classified?",
-    opts: ["3", "4", "5", "6"],
+    id: "q_it_cf2_02",
+    q: "How many core/threads does the Intel Core i7-9700K processor have? (Combined Bank, SO (IT) 2021)",
+    opts: ["6/12", "4/8", "8/8", "8/16"],
     ans: 2,
-    exp: "Computers are traditionally classified into five generations based on major technological developments. The first generation used vacuum tubes, the second used transistors, the third used integrated circuits, and the fourth used microprocessors. The fifth generation is associated with artificial intelligence and advanced computing technologies. Therefore, the conventional classification is five generations.",
+    exp: "Intel Core i7-9700K একটি 9th-generation desktop processor। এতে মোট 8টি physical CPU cores রয়েছে। এই প্রসেসরে Hyper-Threading support নেই, তাই প্রতিটি core একটি করে thread পরিচালনা করে। ফলে এর মোট configuration হলো 8 cores / 8 threads। তাই সঠিক উত্তর C।",
   },
   {
-    id: "q_it_cf_03",
-    q: "Second generation computers are made of—",
-    opts: ["Vacuum Tubes", "Transistors", "LSI", "VLSI"],
+    id: "q_it_cf2_03",
+    q: "In which year were chips used inside the computer for the first time? (Combined Bank, SO (IT) 2021)",
+    opts: ["1964", "1974", "1975", "1981"],
     ans: 1,
-    exp: "Transistors were the main electronic components used in second-generation computers. They replaced the vacuum tubes used in first-generation computers. Transistors were smaller, faster, more reliable, consumed less electricity, and generated less heat. This made second-generation computers smaller and more efficient than their predecessors.",
+    exp: "এখানে computer-এর electronic development-এর ইতিহাস বোঝানো হয়েছে। Integrated circuit বা chip technology computer-এর উন্নয়নে গুরুত্বপূর্ণ ভূমিকা রাখে। প্রদত্ত question bank অনুযায়ী প্রথমবার computer-এর ভিতরে chip ব্যবহারের বছর হিসেবে 1974 দেওয়া হয়েছে। তাই এই প্রশ্নের source answer হলো B।",
   },
   {
-    id: "q_it_cf_05",
-    q: "Fifth generation computers are based on—",
-    opts: ["Artificial Intelligence", "Programming Intelligence", "System Knowledge", "VLSI"],
+    id: "q_it_cf2_04",
+    q: "কম্পিউটার মনিটরকে আরও বলা হয়— (BPSC SI 2021)",
+    opts: ["DVU", "UVD", "VDU", "CCTV"],
+    ans: 2,
+    exp: "VDU এর পূর্ণরূপ হলো Visual Display Unit। এটি computer-এর visual information যেমন text, image ও graphics প্রদর্শন করে। Monitor-কে প্রচলিত computer terminology-তে VDU বলা হয়। অন্যদিকে CCTV হলো surveillance system-এর অংশ। তাই সঠিক উত্তর হলো VDU।",
+  },
+  {
+    id: "q_it_cf2_05",
+    q: "Which one is output device? (BREB AEC 2021)",
+    opts: ["Microphone", "CD-Drive", "Monitor", "None of them"],
+    ans: 2,
+    exp: "Monitor একটি output device কারণ এটি computer-এর processed information ব্যবহারকারীর কাছে visual form-এ প্রদর্শন করে। Microphone input device হিসেবে sound গ্রহণ করে। CD-Drive-এর কাজ storage media পড়া বা লেখা হতে পারে, কিন্তু প্রদত্ত options-এর মধ্যে standard output device হলো Monitor। তাই C সঠিক।",
+  },
+  {
+    id: "q_it_cf2_06",
+    q: "Data are entered into a computer through; (BREB AEC 2021)",
+    opts: ["Software", "Output device", "Input device", "Memory"],
+    ans: 2,
+    exp: "Computer-এ data বা instruction প্রবেশ করানোর জন্য input device ব্যবহার করা হয়। Keyboard, mouse, scanner এবং microphone হলো input device-এর উদাহরণ। Input device user-এর data বা command computer-এর processing system-এর কাছে পাঠায়। Output device-এর কাজ হলো processed result ব্যবহারকারীর কাছে উপস্থাপন করা। তাই সঠিক উত্তর C।",
+  },
+  {
+    id: "q_it_cf2_07",
+    q: "কি-বোর্ড একটি— (BREB AGM 2021)",
+    opts: ["ইনপুটডিভাইস", "আউটপুটডিভাইস", "চ্যানেল", "সব কটি"],
     ans: 0,
-    exp: "Fifth-generation computers are traditionally associated with Artificial Intelligence (AI). The goal of this generation is to develop systems capable of intelligent tasks such as learning, reasoning, natural-language processing, and knowledge representation. Advanced processing and parallel computing technologies also support these systems. Therefore, Artificial Intelligence is the correct answer.",
+    exp: "Keyboard একটি input device। ব্যবহারকারী keyboard-এর মাধ্যমে letters, numbers, symbols এবং বিভিন্ন commands computer-এ প্রবেশ করায়। Computer keyboard-এর key press-কে input হিসেবে গ্রহণ করে এবং processing-এর জন্য ব্যবহার করে। তাই keyboard output device বা channel নয়। সঠিক উত্তর হলো ইনপুট ডিভাইস।",
   },
   {
-    id: "q_it_cf_06",
-    q: "First generation of computer was based on which technology?",
-    opts: ["Transistor", "LSI", "VLSI", "Vacuum Tube"],
+    id: "q_it_cf2_08",
+    q: "Which one is the 7th Generation intel processor? (Combined Bank O (IT) 2021)",
+    opts: ["Intel core i7-9850HL", "Intel core i5-7200U", "Intel core i5-9400H", "Intel core i9-10900K"],
+    ans: 0,
+    exp: "Intel-এর processor generation সাধারণত processor-এর architecture এবং release period অনুযায়ী চিহ্নিত করা হয়। Intel Core i7-9850HL 8th-generation Coffee Lake processor family-এর অন্তর্ভুক্ত। তবে প্রদত্ত বইয়ের question bank-এ এটিকে 7th-generation হিসেবে marked করা হয়েছে এবং answer হিসেবে A দেওয়া হয়েছে। এখানে source-এর printed answer অনুসরণ করা হয়েছে।",
+  },
+  {
+    id: "q_it_cf2_09",
+    q: "Which one is not contained in MICR code? (Combined Bank O (IT) 2021)",
+    opts: ["Account number", "Bank number", "Cheque number", "Country code"],
+    ans: 1,
+    exp: "MICR (Magnetic Ink Character Recognition) technology মূলত bank cheque processing-এ ব্যবহৃত হয়। MICR code-এ সাধারণত cheque-related banking information থাকে, যেমন account-related information এবং cheque identification information। প্রদত্ত question bank অনুযায়ী Bank number MICR code-এর অংশ নয়। তাই source অনুযায়ী সঠিক উত্তর B।",
+  },
+  {
+    id: "q_it_cf2_10",
+    q: "The job of ______ is to translate the array of dots into text. (Combined Bank O (IT) 2021)",
+    opts: ["MICR", "VGA", "OMR", "OCR"],
     ans: 3,
-    exp: "Vacuum tubes were the primary electronic components used in first-generation computers. These computers were very large, expensive, consumed a great deal of electricity, and produced substantial heat. ENIAC is a well-known example of a first-generation electronic computer. Transistors replaced vacuum tubes in the second generation.",
+    exp: "OCR (Optical Character Recognition) printed বা scanned characters-কে machine-readable text-এ রূপান্তর করে। কোনো document-এর characters image বা dots-এর pattern হিসেবে থাকলে OCR সেই pattern বিশ্লেষণ করে text তৈরি করতে পারে। MICR magnetic characters পড়ে এবং OMR marked areas শনাক্ত করে। তাই এখানে সঠিক উত্তর হলো OCR।",
   },
   {
-    id: "q_it_cf_07",
-    q: "Microprocessor was introduced in which generation of computer?",
-    opts: ["Second Generation", "Fourth Generation", "Both (A) and (B)", "Third Generation"],
-    ans: 1,
-    exp: "The microprocessor became the defining technology of fourth-generation computers. A microprocessor integrates the functions of a CPU onto a single integrated circuit. The Intel 4004, introduced in 1971, was an important early commercial microprocessor. Microprocessors made computers smaller, more affordable, and more powerful.",
-  },
-  {
-    id: "q_it_cf_08",
-    q: "Which one is not an input device?",
-    opts: ["Keyboard", "Mouse", "Speaker", "Scanner"],
-    ans: 2,
-    exp: "A speaker is an output device because it converts electrical or digital audio signals into sound for the user. A keyboard, mouse, and scanner are input devices because they send data or commands into the computer. Therefore, among the given options, Speaker is not an input device.",
-  },
-  {
-    id: "q_it_cf_09",
-    q: "What are the two types of monitors?",
-    opts: ["CRT and DVD", "CRT and LCD", "DVD and VCD", "LCD and DVD"],
-    ans: 1,
-    exp: "CRT (Cathode Ray Tube) and LCD (Liquid Crystal Display) are two major types of monitors traditionally discussed in computer fundamentals. CRT monitors use electron beams to produce images, while LCD monitors use liquid-crystal technology and are much thinner and lighter. DVD and VCD are media formats, not monitor types. Therefore, the correct answer is CRT and LCD.",
-  },
-  {
-    id: "q_it_cf_10",
-    q: "Which input device cannot be used to work in MS Office?",
-    opts: ["Scanner", "Mouse", "Keyboard", "Joy Stick"],
+    id: "q_it_cf2_11",
+    q: "MIIRIC Means— (FBRC AGM 2019)",
+    opts: ["Magnetic Ink Character Reader", "Magnetic Ink Code Reader", "Magnetic Ink Case Reader", "None"],
     ans: 3,
-    exp: "A joystick is primarily designed for controlling games, simulations, and similar applications. A keyboard and mouse are standard input devices used extensively in MS Office applications. A scanner can also be used to input documents and images into a computer. Therefore, the intended answer is Joy Stick.",
+    exp: "এই প্রশ্নে source-এ “MIIRIC” লেখা হয়েছে। সাধারণ computer terminology-তে প্রচলিত term হলো MICR, যার পূর্ণরূপ Magnetic Ink Character Recognition। কিন্তু প্রদত্ত বইয়ের question-এ “MIIRIC” এবং options-এর wording অনুযায়ী printed answer D দেওয়া আছে। তাই source-এর answer পরিবর্তন না করে D রাখা হয়েছে।",
   },
   {
-    id: "q_it_cf_11",
-    q: "VDU is also called ______.",
-    opts: ["Screen", "Monitor", "Both A and B", "Printer"],
-    ans: 2,
-    exp: "VDU stands for Visual Display Unit. It refers to the display device used to present visual information from a computer. The VDU is commonly referred to as a screen or monitor. Since both “Screen” and “Monitor” describe the visual display device, the answer is Both A and B.",
-  },
-  {
-    id: "q_it_cf_12",
-    q: "QWERTY is used with reference to",
-    opts: ["Monitor", "Printer", "Keyboard", "Mouse"],
-    ans: 2,
-    exp: "QWERTY is a widely used keyboard layout. Its name comes from the first six letters of the top alphabetic row: Q, W, E, R, T, Y. It was originally developed for typewriters and later became the standard layout for many computer keyboards. Therefore, QWERTY is associated with the Keyboard.",
-  },
-  {
-    id: "q_it_cf_13",
-    q: "Integrated Circuits (IC) chips used in computers are made with—",
-    opts: ["Gold", "Silver", "Silicon", "Copper"],
-    ans: 2,
-    exp: "Silicon is the most widely used semiconductor material for manufacturing integrated circuits. Its electrical properties make it suitable for creating transistors and other electronic components on a tiny chip. Metals such as copper may be used for electrical connections, but the primary semiconductor material in most ICs is silicon. Therefore, the correct answer is Silicon.",
-  },
-  {
-    id: "q_it_cf_14",
-    q: "What was the first general-purpose electronic computer?",
-    opts: ["IBM 405", "Zuse Z3", "ENIAC", "CSIRAC"],
-    ans: 2,
-    exp: "ENIAC (Electronic Numerical Integrator and Computer) is widely recognized as one of the first general-purpose electronic digital computers. It was developed in the United States during World War II and became operational in 1945. It used thousands of vacuum tubes and was designed for high-speed numerical calculations. Therefore, the answer is ENIAC.",
-  },
-  {
-    id: "q_it_cf_15",
-    q: "What do you need for an ink jet printer?",
-    opts: ["A drum", "A cartridge", "A ribbon", "All of the above"],
+    id: "q_it_cf2_12",
+    q: "Who invented QWERTY keyboard? (SBL, JBL AP 2018)",
+    opts: ["Steve Jobs", "Christopher Latham Sholes", "Brain Sams", "Anderson Palimar"],
     ans: 1,
-    exp: "An inkjet printer produces printed output by spraying very small droplets of liquid ink onto paper. The ink is stored in an ink cartridge, which supplies ink to the printer's print head. Unlike dot-matrix printers, inkjet printers do not use an ink ribbon. Therefore, the required component among the options is a cartridge.",
+    exp: "Christopher Latham Sholes QWERTY keyboard layout-এর সঙ্গে ঐতিহাসিকভাবে যুক্ত inventor। তিনি 19th century-তে typewriter development-এর সময় এই keyboard arrangement তৈরি করেন। QWERTY নামটি keyboard-এর top alphabetic row-এর প্রথম ছয়টি letters—Q, W, E, R, T এবং Y—থেকে এসেছে। তাই সঠিক উত্তর B।",
   },
   {
-    id: "q_it_cf_16",
-    q: "A laser printer does NOT use—",
-    opts: ["A photo-conductive drum", "A print heads", "A laser beams", "None of these"],
+    id: "q_it_cf2_13",
+    q: "Which was the most popular first-generation computer? (BB AD(IT) 2016)",
+    opts: ["IBM 1650", "IBM 360", "IBM 1130", "IBM 650"],
+    ans: 3,
+    exp: "First-generation computers মূলত vacuum tube technology ব্যবহার করত। IBM 650 ছিল IBM-এর একটি গুরুত্বপূর্ণ early computer এবং এটি প্রথম generation-এর computer হিসেবে পরিচিত। অন্যদিকে IBM System/360 third-generation computer family-এর অন্তর্ভুক্ত। তাই প্রদত্ত question bank অনুযায়ী সঠিক উত্তর হলো IBM 650।",
+  },
+  {
+    id: "q_it_cf2_14",
+    q: "Common keyboard arrangement is called ______. (SBL O/T 2016)",
+    opts: ["QWETRY", "QWRETY", "QWRTEY", "QWERTY"],
+    ans: 3,
+    exp: "QWERTY হলো সবচেয়ে পরিচিত এবং widely used keyboard layout। এর নাম এসেছে keyboard-এর alphabetic row-এর প্রথম ছয়টি letters থেকে—Q-W-E-R-T-Y। এটি typewriter-এর সময় থেকেই ব্যবহৃত হয়ে আসছে এবং পরবর্তীতে computer keyboard-এ ব্যাপকভাবে ব্যবহৃত হয়। তাই সঠিক answer হলো D।",
+  },
+  {
+    id: "q_it_cf2_15",
+    q: "OCR Stands for— (BREB AGM(IT) 2016)",
+    opts: ["Optical CPU recognition", "Optical character recognition", "Optical character reading", "Other character reading"],
     ans: 1,
-    exp: "A laser printer uses a photosensitive or photoconductive drum and a laser beam as important parts of its printing process. The laser creates an electrostatic image on the drum, which is then used to transfer toner onto the paper. A laser printer does not use a conventional inkjet-style print head. Therefore, the intended answer is B) A print heads.",
+    exp: "OCR এর পূর্ণরূপ হলো Optical Character Recognition। এটি scanned বা photographed document-এর printed characters শনাক্ত করে editable বা machine-readable text-এ রূপান্তর করে। উদাহরণস্বরূপ, একটি printed বই scan করার পর OCR ব্যবহার করে তার text computer-এ ব্যবহার করা যায়। তাই সঠিক উত্তর B।",
   },
   {
-    id: "q_it_cf_17",
-    q: "Which output device is used for translating information from a computer into pictorial form on paper?",
-    opts: ["Mouse", "Plotter", "Touch panel", "Card punch"],
+    id: "q_it_cf2_16",
+    q: "Remote processing and time sharing was introduced in ____ generation. (AB Bank Ltd. Management Trainee 16)",
+    opts: ["first", "second", "third", "fourth", "None"],
     ans: 1,
-    exp: "A plotter is an output device used to produce high-quality drawings, diagrams, charts, and other graphical representations on paper. It has traditionally been used in engineering, architecture, CAD, and technical drawing. A mouse and touch panel are input devices. Therefore, the correct answer is Plotter.",
+    exp: "Time-sharing technology-তে একাধিক user একই computer system-এর processing resources ভাগ করে ব্যবহার করতে পারে। Remote processing-এর development-এর সঙ্গে এই ধরনের multi-user computing-এর প্রসার ঘটে। প্রদত্ত question bank-এর classification অনুযায়ী remote processing এবং time-sharing second generation-এ introduced হয়। তাই source answer B।",
   },
   {
-    id: "q_it_cf_18",
-    q: "An optical input device that interprets pencil marks on paper media is",
-    opts: ["OMR", "Punch card reader", "Optical scanners", "Magnetic tape"],
+    id: "q_it_cf2_17",
+    q: "Remedy in first generation computer was— (RAJUK Senior Officer 2012)",
+    opts: ["small size", "large size", "Micro", "Mini", "None"],
+    ans: 4,
+    exp: "First-generation computers-এর প্রধান সমস্যা ছিল তাদের বড় আকার, বেশি power consumption, বেশি heat generation এবং high maintenance cost। “Remedy” বলতে সাধারণত সমস্যার সমাধান বোঝায়। প্রদত্ত options-এর কোনোটিই first-generation computer-এর প্রকৃত remedy হিসেবে সঠিকভাবে প্রযোজ্য নয়। তাই source-এর printed answer হলো None (E)।",
+  },
+  {
+    id: "q_it_cf2_18",
+    q: "What is a main characteristic of computer in the following options? (Mercantile Bank Ltd. Officer 12)",
+    opts: ["File", "Game", "Speed", "CD", "Floppy"],
+    ans: 2,
+    exp: "Computer-এর একটি গুরুত্বপূর্ণ বৈশিষ্ট্য হলো high speed। Computer খুব অল্প সময়ে বিপুল পরিমাণ arithmetic এবং logical operation সম্পন্ন করতে পারে। অন্যান্য বৈশিষ্ট্যের মধ্যে accuracy, diligence, storage capacity এবং versatility উল্লেখযোগ্য। File, game, CD ও floppy computer-এর বৈশিষ্ট্য নয়। তাই সঠিক উত্তর Speed (C)।",
+  },
+  {
+    id: "q_it_cf2_19",
+    q: "Main electronic part in first generation computer was— (Standard Bank Ltd. TAO 2017; Basic Bank Ltd. Assistant Manager-17)",
+    opts: ["Transistor", "VLSI", "Vacuum tube", "IC", "None"],
+    ans: 2,
+    exp: "First-generation computers-এর প্রধান electronic component ছিল vacuum tube। Vacuum tube electrical signals amplify ও switch করার কাজে ব্যবহৃত হতো। এগুলো আকারে বড় ছিল, প্রচুর electricity ব্যবহার করত এবং অনেক heat উৎপন্ন করত। পরবর্তীতে second generation-এ vacuum tube-এর পরিবর্তে transistor ব্যবহৃত হয়। তাই সঠিক উত্তর C।",
+  },
+  {
+    id: "q_it_cf2_20",
+    q: "Which one is not a type of computer on the basis of size? (Pubali Bank Ltd. Senior Officer '12)",
+    opts: ["Micro computer", "Mini computer", "Super Mini computer", "Mainframe computer", "Optical computer"],
+    ans: 4,
+    exp: "Computer-কে size অনুযায়ী traditional classification-এ microcomputer, minicomputer এবং mainframe computer ইত্যাদি ভাগে আলোচনা করা হয়। “Optical computer” size-based classification নয়; এটি computing technology-এর একটি ভিন্ন ধারণা। Optical computing-এ light/photonic technology ব্যবহার করে information process করার ধারণা বোঝায়। তাই সঠিক উত্তর E।",
+  },
+  {
+    id: "q_it_cf2_21",
+    q: "______ is not a microcomputer— (Uttara Bank Bangladesh Ltd. Probationary Officer 2011)",
+    opts: ["Home computer", "Personal computer", "Laptop", "Atomic computer", "None"],
+    ans: 3,
+    exp: "Microcomputer হলো এমন computer যেখানে microprocessor CPU হিসেবে ব্যবহৃত হয়। Personal computer, home computer এবং laptop microcomputer-এর উদাহরণ। Atomic computer নামে traditional microcomputer classification-এর কোনো সাধারণ category নেই। তাই প্রদত্ত options অনুযায়ী সঠিক উত্তর Atomic computer (D)।",
+  },
+  {
+    id: "q_it_cf2_22",
+    q: "Modern computer was developed in— (Bangladesh Commerce Bank Ltd. Officer '11)",
+    opts: ["1946", "1950", "1960", "1965", "None"],
     ans: 0,
-    exp: "OMR (Optical Mark Recognition) is an optical input technology used to detect marks made on specially designed forms. It is commonly used for multiple-choice examination answer sheets, surveys, and questionnaires. OMR identifies the presence and position of marks rather than recognizing normal printed characters. Therefore, the correct answer is OMR.",
-  },
-  {
-    id: "q_it_cf_19",
-    q: "A pen shaped device which can sense light, and is used to point at spots on a video screen.",
-    opts: ["Mouse", "Light pen", "Joystick", "Plotter"],
-    ans: 1,
-    exp: "A light pen is a pen-shaped pointing device that can detect light from a computer display. It allows the user to point at or select objects directly on the screen. Light pens were historically used mainly with CRT displays. Although they are largely obsolete today, they are an important part of computer input-device history.",
-  },
-  {
-    id: "q_it_cf_20",
-    q: "What is the name of the computer which was first used for programming and playing of music?",
-    opts: ["ELLIAC", "ENIAC", "UNIVAC", "All of the above"],
-    ans: 0,
-    exp: "ILLIAC was an early computer associated with experiments in computer-generated music. The ILLIAC computer at the University of Illinois was used in the creation of the ILLIAC Suite, an early example of music composed with assistance from a computer. This demonstrated that computers could be used not only for numerical calculations but also for creative and artistic applications.",
-  },
-  {
-    id: "q_it_cf_21",
-    q: "Which of the following devices can be used to directly input printed text?",
-    opts: ["OCR", "OMR", "MICR", "All of the above"],
-    ans: 0,
-    exp: "OCR (Optical Character Recognition) converts printed or scanned characters into machine-readable text. This allows the computer to store, search, edit, and process the recognized text. OMR is used to detect marked areas, while MICR is primarily used to read specially printed magnetic characters on bank cheques. Therefore, the intended answer is OCR.",
-  },
-  {
-    id: "q_it_cf_22",
-    q: "Dot-matrix is a type of—",
-    opts: ["Tape", "Printer", "Disk", "Bus"],
-    ans: 1,
-    exp: "A dot-matrix printer is an impact printer that creates characters and images using a matrix of small dots. Its print head contains pins that strike an ink ribbon against the paper to produce the output. Dot-matrix printers were commonly used for invoices, receipts, and continuous-form printing. Therefore, Printer is the correct answer.",
+    exp: "আধুনিক electronic computer-এর development-এর ইতিহাসে 1940s অত্যন্ত গুরুত্বপূর্ণ। ENIAC 1945 সালে operational হয় এবং 1946 সালে publicভাবে introduced হয়। এটি general-purpose electronic digital computing-এর development-এ গুরুত্বপূর্ণ milestone। প্রদত্ত question bank অনুযায়ী modern computer-এর development year হিসেবে 1946 দেওয়া হয়েছে। তাই সঠিক উত্তর A।",
   },
 ];
 
-// Replaces existing questions in Job Solution > IT > Computer Fundamental with clean formatted MCQs.
-function qbReplaceCompFundV8(d) {
+// Replaces existing questions in Job Solution > IT > Computer Fundamental with clean formatted MCQs (v9).
+function qbReplaceCompFundV9(d) {
   const job = d.subjects.find((s) => s.id === "job" || String(s.name).trim().toLowerCase() === "job solution");
   if (!job) return { deleted: [], added: [] };
   const hasPid = (t) => !!(t.parentId && d.topics.some((x) => x.id === t.parentId));
@@ -292,7 +299,7 @@ function qbReplaceCompFundV8(d) {
   const cf = d.topics.find((t) => t.subjectId === job.id && t.parentId === itNode.id && qbNorm(t.name) === targetName);
   if (!cf) return { deleted: [], added: [] };
   const existing = d.questions.filter((q) => q.topicId === cf.id);
-  if (existing.some((q) => String(q.id).startsWith("q_it_cf_"))) return { deleted: [], added: [] };
+  if (existing.some((q) => String(q.id).startsWith("q_it_cf2_"))) return { deleted: [], added: [] };
   const deleted = existing.map((q) => q.id);
   const delSet = new Set(deleted);
   if (delSet.size) {
@@ -372,9 +379,9 @@ const qb = (() => {
         qbSeedJobIT(d);
         d.v = 7;
       }
-      if (!(raw.v >= 8)) {
-        qbReplaceCompFundV8(d);
-        d.v = 8;
+      if (!(raw.v >= 9)) {
+        qbReplaceCompFundV9(d);
+        d.v = 9;
       }
       return d;
     }
@@ -382,7 +389,7 @@ const qb = (() => {
   const fresh = qbDefault();
   qbSeedJobMath(fresh);
   qbSeedJobIT(fresh);
-  qbReplaceCompFundV8(fresh);
+  qbReplaceCompFundV9(fresh);
   return fresh;
 })();
 
@@ -438,7 +445,10 @@ function qbOptLine(line, allowLead) {
   return { pre: lead ? "" : line.slice(0, marks[0].start).trim(), opts };
 }
 
-const qbStripMd = (s) => String(s || "").replace(/\*\*(.+?)\*\*/g, "$1").replace(/__(.+?)__/g, "$1");
+const qbStripMd = (s) => String(s || "")
+  .replace(/\*\*(.+?)\*\*/g, "$1")
+  .replace(/__(.+?)__/g, "$1")
+  .replace(/\*(?!\s)([^*\n]+?)(?<!\s)\*/g, "$1");
 const QB_RX_SEP = /^(?:-{3,}|\*{3,}|_{3,}|—{2,})$/;
 
 function qbSplitBlocks(text) {
