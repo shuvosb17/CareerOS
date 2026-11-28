@@ -56,7 +56,7 @@ const qbNorm = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+
 
 function qbDefault() {
   return {
-    v: 7,
+    v: 8,
     subjects: [
       { id: "math", name: "Math" },
       { id: "eng", name: "English" },
@@ -131,6 +131,188 @@ function qbSeedJobIT(d) {
   return added;
 }
 
+const SEED_CF_QUESTIONS = [
+  {
+    id: "q_it_cf_01",
+    q: "A light sensitive device that converts drawing, printed text or other images into digital form is—",
+    opts: ["Keyboard", "Plotter", "Scanner", "OMR"],
+    ans: 2,
+    exp: "A scanner is an optical input device that converts physical documents, photographs, drawings, and printed materials into digital form. The captured information can then be stored, edited, or processed by a computer. An OMR is specifically designed to detect marked areas on forms, while a scanner captures the overall image. Therefore, the correct answer is Scanner.",
+  },
+  {
+    id: "q_it_cf_02",
+    q: "In how many generations a computer can be classified?",
+    opts: ["3", "4", "5", "6"],
+    ans: 2,
+    exp: "Computers are traditionally classified into five generations based on major technological developments. The first generation used vacuum tubes, the second used transistors, the third used integrated circuits, and the fourth used microprocessors. The fifth generation is associated with artificial intelligence and advanced computing technologies. Therefore, the conventional classification is five generations.",
+  },
+  {
+    id: "q_it_cf_03",
+    q: "Second generation computers are made of—",
+    opts: ["Vacuum Tubes", "Transistors", "LSI", "VLSI"],
+    ans: 1,
+    exp: "Transistors were the main electronic components used in second-generation computers. They replaced the vacuum tubes used in first-generation computers. Transistors were smaller, faster, more reliable, consumed less electricity, and generated less heat. This made second-generation computers smaller and more efficient than their predecessors.",
+  },
+  {
+    id: "q_it_cf_05",
+    q: "Fifth generation computers are based on—",
+    opts: ["Artificial Intelligence", "Programming Intelligence", "System Knowledge", "VLSI"],
+    ans: 0,
+    exp: "Fifth-generation computers are traditionally associated with Artificial Intelligence (AI). The goal of this generation is to develop systems capable of intelligent tasks such as learning, reasoning, natural-language processing, and knowledge representation. Advanced processing and parallel computing technologies also support these systems. Therefore, Artificial Intelligence is the correct answer.",
+  },
+  {
+    id: "q_it_cf_06",
+    q: "First generation of computer was based on which technology?",
+    opts: ["Transistor", "LSI", "VLSI", "Vacuum Tube"],
+    ans: 3,
+    exp: "Vacuum tubes were the primary electronic components used in first-generation computers. These computers were very large, expensive, consumed a great deal of electricity, and produced substantial heat. ENIAC is a well-known example of a first-generation electronic computer. Transistors replaced vacuum tubes in the second generation.",
+  },
+  {
+    id: "q_it_cf_07",
+    q: "Microprocessor was introduced in which generation of computer?",
+    opts: ["Second Generation", "Fourth Generation", "Both (A) and (B)", "Third Generation"],
+    ans: 1,
+    exp: "The microprocessor became the defining technology of fourth-generation computers. A microprocessor integrates the functions of a CPU onto a single integrated circuit. The Intel 4004, introduced in 1971, was an important early commercial microprocessor. Microprocessors made computers smaller, more affordable, and more powerful.",
+  },
+  {
+    id: "q_it_cf_08",
+    q: "Which one is not an input device?",
+    opts: ["Keyboard", "Mouse", "Speaker", "Scanner"],
+    ans: 2,
+    exp: "A speaker is an output device because it converts electrical or digital audio signals into sound for the user. A keyboard, mouse, and scanner are input devices because they send data or commands into the computer. Therefore, among the given options, Speaker is not an input device.",
+  },
+  {
+    id: "q_it_cf_09",
+    q: "What are the two types of monitors?",
+    opts: ["CRT and DVD", "CRT and LCD", "DVD and VCD", "LCD and DVD"],
+    ans: 1,
+    exp: "CRT (Cathode Ray Tube) and LCD (Liquid Crystal Display) are two major types of monitors traditionally discussed in computer fundamentals. CRT monitors use electron beams to produce images, while LCD monitors use liquid-crystal technology and are much thinner and lighter. DVD and VCD are media formats, not monitor types. Therefore, the correct answer is CRT and LCD.",
+  },
+  {
+    id: "q_it_cf_10",
+    q: "Which input device cannot be used to work in MS Office?",
+    opts: ["Scanner", "Mouse", "Keyboard", "Joy Stick"],
+    ans: 3,
+    exp: "A joystick is primarily designed for controlling games, simulations, and similar applications. A keyboard and mouse are standard input devices used extensively in MS Office applications. A scanner can also be used to input documents and images into a computer. Therefore, the intended answer is Joy Stick.",
+  },
+  {
+    id: "q_it_cf_11",
+    q: "VDU is also called ______.",
+    opts: ["Screen", "Monitor", "Both A and B", "Printer"],
+    ans: 2,
+    exp: "VDU stands for Visual Display Unit. It refers to the display device used to present visual information from a computer. The VDU is commonly referred to as a screen or monitor. Since both “Screen” and “Monitor” describe the visual display device, the answer is Both A and B.",
+  },
+  {
+    id: "q_it_cf_12",
+    q: "QWERTY is used with reference to",
+    opts: ["Monitor", "Printer", "Keyboard", "Mouse"],
+    ans: 2,
+    exp: "QWERTY is a widely used keyboard layout. Its name comes from the first six letters of the top alphabetic row: Q, W, E, R, T, Y. It was originally developed for typewriters and later became the standard layout for many computer keyboards. Therefore, QWERTY is associated with the Keyboard.",
+  },
+  {
+    id: "q_it_cf_13",
+    q: "Integrated Circuits (IC) chips used in computers are made with—",
+    opts: ["Gold", "Silver", "Silicon", "Copper"],
+    ans: 2,
+    exp: "Silicon is the most widely used semiconductor material for manufacturing integrated circuits. Its electrical properties make it suitable for creating transistors and other electronic components on a tiny chip. Metals such as copper may be used for electrical connections, but the primary semiconductor material in most ICs is silicon. Therefore, the correct answer is Silicon.",
+  },
+  {
+    id: "q_it_cf_14",
+    q: "What was the first general-purpose electronic computer?",
+    opts: ["IBM 405", "Zuse Z3", "ENIAC", "CSIRAC"],
+    ans: 2,
+    exp: "ENIAC (Electronic Numerical Integrator and Computer) is widely recognized as one of the first general-purpose electronic digital computers. It was developed in the United States during World War II and became operational in 1945. It used thousands of vacuum tubes and was designed for high-speed numerical calculations. Therefore, the answer is ENIAC.",
+  },
+  {
+    id: "q_it_cf_15",
+    q: "What do you need for an ink jet printer?",
+    opts: ["A drum", "A cartridge", "A ribbon", "All of the above"],
+    ans: 1,
+    exp: "An inkjet printer produces printed output by spraying very small droplets of liquid ink onto paper. The ink is stored in an ink cartridge, which supplies ink to the printer's print head. Unlike dot-matrix printers, inkjet printers do not use an ink ribbon. Therefore, the required component among the options is a cartridge.",
+  },
+  {
+    id: "q_it_cf_16",
+    q: "A laser printer does NOT use—",
+    opts: ["A photo-conductive drum", "A print heads", "A laser beams", "None of these"],
+    ans: 1,
+    exp: "A laser printer uses a photosensitive or photoconductive drum and a laser beam as important parts of its printing process. The laser creates an electrostatic image on the drum, which is then used to transfer toner onto the paper. A laser printer does not use a conventional inkjet-style print head. Therefore, the intended answer is B) A print heads.",
+  },
+  {
+    id: "q_it_cf_17",
+    q: "Which output device is used for translating information from a computer into pictorial form on paper?",
+    opts: ["Mouse", "Plotter", "Touch panel", "Card punch"],
+    ans: 1,
+    exp: "A plotter is an output device used to produce high-quality drawings, diagrams, charts, and other graphical representations on paper. It has traditionally been used in engineering, architecture, CAD, and technical drawing. A mouse and touch panel are input devices. Therefore, the correct answer is Plotter.",
+  },
+  {
+    id: "q_it_cf_18",
+    q: "An optical input device that interprets pencil marks on paper media is",
+    opts: ["OMR", "Punch card reader", "Optical scanners", "Magnetic tape"],
+    ans: 0,
+    exp: "OMR (Optical Mark Recognition) is an optical input technology used to detect marks made on specially designed forms. It is commonly used for multiple-choice examination answer sheets, surveys, and questionnaires. OMR identifies the presence and position of marks rather than recognizing normal printed characters. Therefore, the correct answer is OMR.",
+  },
+  {
+    id: "q_it_cf_19",
+    q: "A pen shaped device which can sense light, and is used to point at spots on a video screen.",
+    opts: ["Mouse", "Light pen", "Joystick", "Plotter"],
+    ans: 1,
+    exp: "A light pen is a pen-shaped pointing device that can detect light from a computer display. It allows the user to point at or select objects directly on the screen. Light pens were historically used mainly with CRT displays. Although they are largely obsolete today, they are an important part of computer input-device history.",
+  },
+  {
+    id: "q_it_cf_20",
+    q: "What is the name of the computer which was first used for programming and playing of music?",
+    opts: ["ELLIAC", "ENIAC", "UNIVAC", "All of the above"],
+    ans: 0,
+    exp: "ILLIAC was an early computer associated with experiments in computer-generated music. The ILLIAC computer at the University of Illinois was used in the creation of the ILLIAC Suite, an early example of music composed with assistance from a computer. This demonstrated that computers could be used not only for numerical calculations but also for creative and artistic applications.",
+  },
+  {
+    id: "q_it_cf_21",
+    q: "Which of the following devices can be used to directly input printed text?",
+    opts: ["OCR", "OMR", "MICR", "All of the above"],
+    ans: 0,
+    exp: "OCR (Optical Character Recognition) converts printed or scanned characters into machine-readable text. This allows the computer to store, search, edit, and process the recognized text. OMR is used to detect marked areas, while MICR is primarily used to read specially printed magnetic characters on bank cheques. Therefore, the intended answer is OCR.",
+  },
+  {
+    id: "q_it_cf_22",
+    q: "Dot-matrix is a type of—",
+    opts: ["Tape", "Printer", "Disk", "Bus"],
+    ans: 1,
+    exp: "A dot-matrix printer is an impact printer that creates characters and images using a matrix of small dots. Its print head contains pins that strike an ink ribbon against the paper to produce the output. Dot-matrix printers were commonly used for invoices, receipts, and continuous-form printing. Therefore, Printer is the correct answer.",
+  },
+];
+
+// Replaces existing questions in Job Solution > IT > Computer Fundamental with clean formatted MCQs.
+function qbReplaceCompFundV8(d) {
+  const job = d.subjects.find((s) => s.id === "job" || String(s.name).trim().toLowerCase() === "job solution");
+  if (!job) return { deleted: [], added: [] };
+  const hasPid = (t) => !!(t.parentId && d.topics.some((x) => x.id === t.parentId));
+  const itNode = d.topics.find((t) => t.subjectId === job.id && !hasPid(t) && qbNorm(t.name) === qbNorm("IT"));
+  if (!itNode) return { deleted: [], added: [] };
+  const targetName = qbNorm("Computer Fundamental / Introduction to Computer Systems");
+  const cf = d.topics.find((t) => t.subjectId === job.id && t.parentId === itNode.id && qbNorm(t.name) === targetName);
+  if (!cf) return { deleted: [], added: [] };
+  const existing = d.questions.filter((q) => q.topicId === cf.id);
+  if (existing.some((q) => String(q.id).startsWith("q_it_cf_"))) return { deleted: [], added: [] };
+  const deleted = existing.map((q) => q.id);
+  const delSet = new Set(deleted);
+  if (delSet.size) {
+    d.questions = d.questions.filter((q) => !delSet.has(q.id));
+    if (d.stats) deleted.forEach((id) => delete d.stats[id]);
+  }
+  const base = Date.now();
+  const added = SEED_CF_QUESTIONS.map((item, i) => ({
+    id: item.id,
+    topicId: cf.id,
+    q: item.q,
+    opts: item.opts.slice(),
+    ans: item.ans,
+    exp: item.exp,
+    added: base + i,
+  }));
+  d.questions.push(...added);
+  return { deleted, added };
+}
+
 // Idempotent. Builds the Job Solution > Math tree. Older flat topics (v4: group/parent strings)
 // keep their ids, so questions you already pasted stay attached.
 function qbSeedJobMath(d) {
@@ -190,12 +372,17 @@ const qb = (() => {
         qbSeedJobIT(d);
         d.v = 7;
       }
+      if (!(raw.v >= 8)) {
+        qbReplaceCompFundV8(d);
+        d.v = 8;
+      }
       return d;
     }
   } catch (e) { /* fall through to defaults */ }
   const fresh = qbDefault();
   qbSeedJobMath(fresh);
   qbSeedJobIT(fresh);
+  qbReplaceCompFundV8(fresh);
   return fresh;
 })();
 
@@ -251,6 +438,9 @@ function qbOptLine(line, allowLead) {
   return { pre: lead ? "" : line.slice(0, marks[0].start).trim(), opts };
 }
 
+const qbStripMd = (s) => String(s || "").replace(/\*\*(.+?)\*\*/g, "$1").replace(/__(.+?)__/g, "$1");
+const QB_RX_SEP = /^(?:-{3,}|\*{3,}|_{3,}|—{2,})$/;
+
 function qbSplitBlocks(text) {
   const lines = String(text || "").replace(/\r\n?/g, "\n").split("\n");
   const blocks = [];
@@ -259,6 +449,7 @@ function qbSplitBlocks(text) {
   for (const raw of lines) {
     const t = raw.trim();
     if (!t) { gap = true; continue; }
+    if (QB_RX_SEP.test(t)) { push(); gap = true; continue; }
     const isExp = QB_RX_EXP.test(t), isAns = QB_RX_ANS.test(t);
     const o = !isExp && !isAns ? qbOptLine(t, true) : null;
     const closed = hasAns || optCount >= 2;
@@ -331,9 +522,9 @@ function qbParseBlock(lines) {
     } else if (field === "opt") optMap[last] = ((optMap[last] || "") + " " + line).trim();
     else if (field === "exp") item.exp += "\n" + line;
   }
-  item.q = item.q.trim();
-  item.exp = item.exp.trim();
-  item.opts = Array.from({ length: optMap.length }, (_, i) => (optMap[i] || "").trim());
+  item.q = qbStripMd(item.q).trim();
+  item.exp = qbStripMd(item.exp).trim();
+  item.opts = Array.from({ length: optMap.length }, (_, i) => qbStripMd(optMap[i] || "").trim());
   item.ans = qbResolveAnswer(item.ansRaw, item.opts);
   return item;
 }

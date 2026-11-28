@@ -232,7 +232,7 @@
       .sort((a, b) => (b.date || 0) - (a.date || 0))
       .slice(0, typeof QB_ATTEMPT_LIMIT === "number" ? QB_ATTEMPT_LIMIT : 15);
     bank.active = prevActive;
-    bank.v = 7;
+    bank.v = 8;
     try { localStorage.setItem("bcs-qbank", JSON.stringify(bank)); } catch (e) { /* cache full */ }
   }
 
@@ -423,6 +423,32 @@
     setMeta({ seedV: SEED_V });
   }
 
+  async function seedCompFundIfNeeded(m) {
+    const CF_V = 8;
+    if ((m && m.seedV >= CF_V) || typeof qbReplaceCompFundV8 !== "function") return;
+    const bank = getQb();
+    if (!bank) return;
+    const res = qbReplaceCompFundV8(bank) || { deleted: [], added: [] };
+    bank.v = CF_V;
+    if (res.deleted.length || res.added.length) {
+      try { localStorage.setItem("bcs-qbank", JSON.stringify(bank)); } catch (e) { /* cache full */ }
+      const ws = Sync.workspaceId;
+      if (res.deleted.length) await deleteInChunks("questions", ws, res.deleted);
+      if (res.added.length) {
+        const rows = dedupBy(res.added.map((q) => mapQuestionRow(ws, q)), (r) => r.id);
+        if (rows.length) {
+          try {
+            await upsertChunks("questions", rows, "workspace_id,id");
+          } catch (e) {
+            if (e && e.code === "23503") await pushFullBank();
+            else throw e;
+          }
+        }
+      }
+    }
+    setMeta({ seedV: CF_V });
+  }
+
   async function syncOnBoot() {
     const m = meta();
     const ws = Sync.workspaceId;
@@ -466,6 +492,7 @@
         applyQbFromCloud(cloud.subjects, cloud.topics, cloud.questions, cloud.statsRows, cloud.attemptRows);
       }
       await seedJobITIfNeeded(m);
+      await seedCompFundIfNeeded(m);
 
       if (cloud.ledger) {
         applyLedgerFromCloud(cloud.ledger);
@@ -493,6 +520,7 @@
         mergeCloudIntoLocal(cloud);
         await pushFullBank();
         await seedJobITIfNeeded(m);
+        await seedCompFundIfNeeded(m);
         setMeta({ syncV: SYNC_SCHEMA_V });
         Sync._lastPullAt = Date.now();
         Sync._lastFp = fingerprint();
@@ -503,6 +531,7 @@
 
     applyQbFromCloud(cloud.subjects, cloud.topics, cloud.questions, cloud.statsRows, cloud.attemptRows);
     await seedJobITIfNeeded(m);
+    await seedCompFundIfNeeded(m);
     if (cloud.ledger) applyLedgerFromCloud(cloud.ledger);
     Sync._lastPullAt = Date.now();
     Sync._lastFp = fingerprint();
@@ -727,6 +756,7 @@
       const cloud = await pullAll();
       applyQbFromCloud(cloud.subjects, cloud.topics, cloud.questions, cloud.statsRows, cloud.attemptRows);
       await seedJobITIfNeeded(meta());
+      await seedCompFundIfNeeded(meta());
       if (cloud.ledger) applyLedgerFromCloud(cloud.ledger);
       Sync._lastPullAt = Date.now();
       const fp = fingerprint();
