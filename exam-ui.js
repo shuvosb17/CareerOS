@@ -25,6 +25,9 @@ const qui = {
   flash: "", flashBad: false, impMode: "merge",
 };
 
+/* ---------- browse-view (All Questions) reveal/submit state ---------- */
+const qnqSt = { nodeId: null, revealed: new Set(), explained: new Set(), submitted: false };
+
 /* ---------- small helpers ---------- */
 const qL = (i) => QB_LETTERS[i] || "?";
 const qPlural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -93,29 +96,69 @@ function qNodeCard(t) {
   </article>`;
 }
 function qNodeQuestions(t, col) {
+  /* reset reveal state if topic changed */
+  if (qnqSt.nodeId !== t.id) { qnqSt.nodeId = t.id; qnqSt.revealed.clear(); qnqSt.explained.clear(); qnqSt.submitted = false; }
+
   const list = qbQuestionsOf(t.id), pages = Math.max(1, Math.ceil(list.length / Q_PAGE));
   qui.qpage = Math.min(Math.max(0, qui.qpage || 0), pages - 1);
   const from = qui.qpage * Q_PAGE, shown = list.slice(from, from + Q_PAGE);
   const deeper = qbChildren(t.id).length > 0;
+  const sub = qnqSt.submitted;
+
   const rows = shown.map((q, i) => {
     const own = qbTopic(q.topicId), st = qb.stats[q.id];
-    return `<article class="q-mrow">
+    const revealed = sub || qnqSt.revealed.has(q.id);
+    const expShown = sub || qnqSt.explained.has(q.id);
+    const opts = q.opts.map((o, j) => {
+      const isAns = j === q.ans;
+      const cls = revealed && isAns ? "ok" : "";
+      return `<li class="${cls}"><span class="k">${qL(j)}</span><span class="t">${esc(o)}</span></li>`;
+    }).join("");
+    const revBtn = revealed
+      ? `<span class="q-revealed-tag">Answer revealed</span>`
+      : `<button class="q-reveal-btn" data-q="qnq-reveal:${esc(q.id)}">Reveal Answer</button>`;
+    const expBtn = q.exp
+      ? `<button class="q-explain-btn ${expShown ? "active" : ""}" data-q="qnq-explain:${esc(q.id)}">${expShown ? "Hide Explanation" : "Explanation"}</button>`
+      : "";
+    const expPara = q.exp && expShown ? `<p class="ex">${esc(q.exp)}</p>` : "";
+    return `<article class="q-mrow${sub ? " qnq-submitted" : ""}" data-qid="${esc(q.id)}">
       <div class="no">${qPad2(from + i + 1)}</div>
       <div class="body">
         <p class="qt">${esc(q.q)}</p>
-        <ol class="q-ro">${q.opts.map((o, j) => `<li class="${j === q.ans ? "ok" : ""}"><span class="k">${qL(j)}</span><span class="t">${esc(o)}</span></li>`).join("")}</ol>
-        ${q.exp ? `<p class="ex">${esc(q.exp)}</p>` : ""}
+        <ol class="q-ro">${opts}</ol>
+        ${expPara}
+        <div class="q-row-btns">${revBtn}${expBtn}</div>
         <span class="q-tmeta">${deeper && own ? `${esc(own.name)} · ` : ""}${st && st.seen ? `Seen ${st.seen}× · ${st.right || 0} right, ${st.wrong || 0} wrong` : "Not attempted yet"}</span>
       </div>
       <div class="q-tacts"><button class="q-link" data-q="manage:${esc(q.topicId)}">Edit</button></div>
     </article>`;
   }).join("");
+
   const pager = pages > 1 ? `<div class="q-pager">
     <button class="btn sm ghost" data-q="qpage:${qui.qpage - 1}" ${qui.qpage ? "" : "disabled"}>Previous</button>
     <span>Page ${qui.qpage + 1} of ${pages} · ${from + 1}–${from + shown.length} of ${list.length}</span>
     <button class="btn sm ghost" data-q="qpage:${qui.qpage + 1}" ${qui.qpage < pages - 1 ? "" : "disabled"}>Next</button>
   </div>` : "";
-  return `${pager}<div class="q-mlist" style="--c:${col.c}">${list.length ? rows : `<div class="q-empty">No questions in ${esc(t.name)} yet. Press Add questions to paste some.</div>`}</div>${pager}`;
+
+  /* score banner (shown after submit) */
+  let scoreBanner = "";
+  if (sub) {
+    const total = list.length;
+    const correct = qnqSt.revealed.size; /* questions user self-revealed before submitting */
+    scoreBanner = `<div class="qnq-score">
+      <div class="qnq-score-inner">
+        <span class="qnq-score-label">Quiz Complete</span>
+        <span class="qnq-score-num">${total} Questions · All Answers Revealed</span>
+        <span class="qnq-score-pct">${total ? Math.round((correct / total) * 100) : 0}% self-revealed before submit</span>
+      </div>
+    </div>`;
+  }
+
+  const submitBtn = !sub && list.length
+    ? `<div class="qnq-submit-row"><button class="btn" data-q="qnq-submit">Submit &amp; Reveal All</button></div>`
+    : "";
+
+  return `${scoreBanner}${pager}<div class="q-mlist" style="--c:${col.c}">${list.length ? rows : `<div class="q-empty">No questions in ${esc(t.name)} yet. Press Add questions to paste some.</div>`}</div>${pager}${submitBtn}`;
 }
 function qTreeLibrary(subj, col) {
   if (qui.nodeId && !qbTopic(qui.nodeId)) qui.nodeId = null;
@@ -689,6 +732,52 @@ document.addEventListener("click", (e) => {
     case "nodesub": { const tp = qbTopic(parts[1]); if (!tp) break; qui.nodeId = tp.id; qui.ntab = "sub"; qui.qpage = 0; break; }
     case "ntab": qui.ntab = parts[1] === "q" ? "q" : "sub"; qui.qpage = 0; break;
     case "qpage": qui.qpage = Math.max(0, +parts[1] || 0); break;
+    case "qnq-reveal": {
+      /* reveal answer for a single question — no full re-render, do it in DOM */
+      const qid = parts[1]; if (!qid) break;
+      qnqSt.revealed.add(qid);
+      const art = document.querySelector(`[data-qid="${CSS.escape(qid)}"]`);
+      if (art) {
+        const q = qbQuestionsOf(qnqSt.nodeId).find((x) => x.id === qid);
+        if (q) {
+          art.querySelectorAll(".q-ro li").forEach((li, j) => {
+            if (j === q.ans) li.classList.add("ok");
+          });
+        }
+        const revBtn = art.querySelector(".q-reveal-btn");
+        if (revBtn) {
+          const tag = document.createElement("span");
+          tag.className = "q-revealed-tag"; tag.textContent = "Answer revealed";
+          revBtn.replaceWith(tag);
+        }
+      }
+      return; /* skip renderExam */
+    }
+    case "qnq-explain": {
+      const qid = parts[1]; if (!qid) break;
+      const isShown = qnqSt.explained.has(qid);
+      if (isShown) qnqSt.explained.delete(qid); else qnqSt.explained.add(qid);
+      const art = document.querySelector(`[data-qid="${CSS.escape(qid)}"]`);
+      if (art) {
+        const q = qbQuestionsOf(qnqSt.nodeId).find((x) => x.id === qid);
+        const btn = art.querySelector(".q-explain-btn");
+        let exP = art.querySelector(".ex");
+        if (!isShown && q && q.exp) {
+          if (!exP) { exP = document.createElement("p"); exP.className = "ex"; art.querySelector(".body").insertBefore(exP, art.querySelector(".q-row-btns")); }
+          exP.textContent = q.exp;
+          if (btn) { btn.textContent = "Hide Explanation"; btn.classList.add("active"); }
+        } else {
+          if (exP) exP.remove();
+          if (btn) { btn.textContent = "Explanation"; btn.classList.remove("active"); }
+        }
+      }
+      return; /* skip renderExam */
+    }
+    case "qnq-submit": {
+      qnqSt.submitted = true;
+      /* fall through to renderExam so the full view re-renders with all answers shown */
+      break;
+    }
     case "setnode": {
       const tp = qbTopic(parts[1]); if (!tp) break;
       if (!qbQuestionsOf(tp.id).length) { qFlash("There are no questions in this scope yet.", true); break; }
