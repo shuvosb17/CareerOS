@@ -590,8 +590,16 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 18px; background: v
   transition: background .12s, color .12s;
 }
 .q-reveal-btn:hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.q-reveal-btn.active { background: color-mix(in srgb, var(--yellow) 30%, transparent); border-color: var(--ink-2); color: var(--ink); }
+.q-reveal-btn.active:hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .q-explain-btn:hover, .q-explain-btn.active { background: color-mix(in srgb, var(--yellow) 40%, transparent); border-color: var(--ink-2); color: var(--ink); }
 .q-revealed-tag { font: 500 10px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); padding: 5px 0; }
+/* option: user-picked (before reveal) */
+.q-ro li.picked { outline: 1px solid var(--ink-3); background: color-mix(in srgb, var(--ink) 8%, transparent); cursor: pointer; }
+.q-ro li.picked .k { color: var(--ink); }
+/* options are clickable in browse view */
+.q-mlist .q-ro li { cursor: pointer; }
+.q-mlist .q-ro li:hover:not(.ok):not(.picked) { background: color-mix(in srgb, var(--ink) 5%, transparent); }
 /* answer highlight after reveal */
 .q-mrow.qnq-submitted .q-ro li.ok,
 .q-mrow[data-revealed] .q-ro li.ok { background: color-mix(in srgb, var(--yellow) 55%, transparent); color: var(--ink); }

@@ -26,7 +26,7 @@ const qui = {
 };
 
 /* ---------- browse-view (All Questions) reveal/submit state ---------- */
-const qnqSt = { nodeId: null, revealed: new Set(), explained: new Set(), submitted: false };
+const qnqSt = { nodeId: null, revealed: new Set(), explained: new Set(), picks: {}, submitted: false };
 
 /* ---------- small helpers ---------- */
 const qL = (i) => QB_LETTERS[i] || "?";
@@ -97,7 +97,7 @@ function qNodeCard(t) {
 }
 function qNodeQuestions(t, col) {
   /* reset reveal state if topic changed */
-  if (qnqSt.nodeId !== t.id) { qnqSt.nodeId = t.id; qnqSt.revealed.clear(); qnqSt.explained.clear(); qnqSt.submitted = false; }
+  if (qnqSt.nodeId !== t.id) { qnqSt.nodeId = t.id; qnqSt.revealed.clear(); qnqSt.explained.clear(); qnqSt.picks = {}; qnqSt.submitted = false; }
 
   const list = qbQuestionsOf(t.id), pages = Math.max(1, Math.ceil(list.length / Q_PAGE));
   qui.qpage = Math.min(Math.max(0, qui.qpage || 0), pages - 1);
@@ -109,13 +109,18 @@ function qNodeQuestions(t, col) {
     const own = qbTopic(q.topicId), st = qb.stats[q.id];
     const revealed = sub || qnqSt.revealed.has(q.id);
     const expShown = sub || qnqSt.explained.has(q.id);
+    const picked = qnqSt.picks[q.id]; /* index of user-selected option, or undefined */
     const opts = q.opts.map((o, j) => {
       const isAns = j === q.ans;
-      const cls = revealed && isAns ? "ok" : "";
-      return `<li class="${cls}"><span class="k">${qL(j)}</span><span class="t">${esc(o)}</span></li>`;
+      const isPicked = picked === j;
+      let cls = "";
+      if (revealed && isAns) cls = "ok";
+      else if (isPicked) cls = "picked";
+      return `<li class="${cls}" data-q="qnq-pick:${esc(q.id)}:${j}"><span class="k">${qL(j)}</span><span class="t">${esc(o)}</span></li>`;
     }).join("");
+    /* Reveal / Hide answer button */
     const revBtn = revealed
-      ? `<span class="q-revealed-tag">Answer revealed</span>`
+      ? `<button class="q-reveal-btn active" data-q="qnq-hide:${esc(q.id)}">Hide Answer</button>`
       : `<button class="q-reveal-btn" data-q="qnq-reveal:${esc(q.id)}">Reveal Answer</button>`;
     const expBtn = q.exp
       ? `<button class="q-explain-btn ${expShown ? "active" : ""}" data-q="qnq-explain:${esc(q.id)}">${expShown ? "Hide Explanation" : "Explanation"}</button>`
@@ -130,7 +135,6 @@ function qNodeQuestions(t, col) {
         <div class="q-row-btns">${revBtn}${expBtn}</div>
         <span class="q-tmeta">${deeper && own ? `${esc(own.name)} · ` : ""}${st && st.seen ? `Seen ${st.seen}× · ${st.right || 0} right, ${st.wrong || 0} wrong` : "Not attempted yet"}</span>
       </div>
-      <div class="q-tacts"><button class="q-link" data-q="manage:${esc(q.topicId)}">Edit</button></div>
     </article>`;
   }).join("");
 
@@ -144,12 +148,12 @@ function qNodeQuestions(t, col) {
   let scoreBanner = "";
   if (sub) {
     const total = list.length;
-    const correct = qnqSt.revealed.size; /* questions user self-revealed before submitting */
+    const selfRevealed = qnqSt.revealed.size;
     scoreBanner = `<div class="qnq-score">
       <div class="qnq-score-inner">
         <span class="qnq-score-label">Quiz Complete</span>
         <span class="qnq-score-num">${total} Questions · All Answers Revealed</span>
-        <span class="qnq-score-pct">${total ? Math.round((correct / total) * 100) : 0}% self-revealed before submit</span>
+        <span class="qnq-score-pct">${total ? Math.round((selfRevealed / total) * 100) : 0}% self-revealed before submit</span>
       </div>
     </div>`;
   }
@@ -732,6 +736,21 @@ document.addEventListener("click", (e) => {
     case "nodesub": { const tp = qbTopic(parts[1]); if (!tp) break; qui.nodeId = tp.id; qui.ntab = "sub"; qui.qpage = 0; break; }
     case "ntab": qui.ntab = parts[1] === "q" ? "q" : "sub"; qui.qpage = 0; break;
     case "qpage": qui.qpage = Math.max(0, +parts[1] || 0); break;
+    case "qnq-pick": {
+      /* user clicks an option — toggle selection, no reveal yet */
+      const qid = parts[1], j = parseInt(parts[2], 10);
+      if (!qid || isNaN(j)) break;
+      /* don't allow pick changes after answer revealed or after submit */
+      if (qnqSt.submitted || qnqSt.revealed.has(qid)) return;
+      qnqSt.picks[qid] = qnqSt.picks[qid] === j ? undefined : j;
+      const art = document.querySelector(`[data-qid="${CSS.escape(qid)}"]`);
+      if (art) {
+        art.querySelectorAll(".q-ro li").forEach((li, idx) => {
+          li.classList.toggle("picked", idx === qnqSt.picks[qid]);
+        });
+      }
+      return;
+    }
     case "qnq-reveal": {
       /* reveal answer for a single question — no full re-render, do it in DOM */
       const qid = parts[1]; if (!qid) break;
@@ -741,17 +760,34 @@ document.addEventListener("click", (e) => {
         const q = qbQuestionsOf(qnqSt.nodeId).find((x) => x.id === qid);
         if (q) {
           art.querySelectorAll(".q-ro li").forEach((li, j) => {
+            li.classList.remove("picked");
             if (j === q.ans) li.classList.add("ok");
           });
         }
         const revBtn = art.querySelector(".q-reveal-btn");
         if (revBtn) {
-          const tag = document.createElement("span");
-          tag.className = "q-revealed-tag"; tag.textContent = "Answer revealed";
-          revBtn.replaceWith(tag);
+          revBtn.textContent = "Hide Answer";
+          revBtn.classList.add("active");
+          revBtn.dataset.q = `qnq-hide:${qid}`;
         }
       }
-      return; /* skip renderExam */
+      return;
+    }
+    case "qnq-hide": {
+      /* hide the revealed answer again */
+      const qid = parts[1]; if (!qid) break;
+      qnqSt.revealed.delete(qid);
+      const art = document.querySelector(`[data-qid="${CSS.escape(qid)}"]`);
+      if (art) {
+        art.querySelectorAll(".q-ro li").forEach((li) => li.classList.remove("ok", "picked"));
+        const hideBtn = art.querySelector(".q-reveal-btn");
+        if (hideBtn) {
+          hideBtn.textContent = "Reveal Answer";
+          hideBtn.classList.remove("active");
+          hideBtn.dataset.q = `qnq-reveal:${qid}`;
+        }
+      }
+      return;
     }
     case "qnq-explain": {
       const qid = parts[1]; if (!qid) break;
