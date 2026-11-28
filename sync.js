@@ -177,7 +177,7 @@
     }
     const { error: joinErr } = await Sync.client
       .from("workspace_members")
-      .upsert({ workspace_id: wsId, user_id: uid, role: "owner" }, { onConflict: "workspace_id,user_id" });
+      .upsert({ workspace_id: wsId, user_id: uid, role: "owner" }, { onConflict: "workspace_id,user_id", ignoreDuplicates: true });
     if (joinErr) throw joinErr;
     Sync.workspaceId = wsId;
     return wsId;
