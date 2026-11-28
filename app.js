@@ -196,8 +196,19 @@ function clockHTML(subj) {
       <span class="ck-now"><i></i><b data-ck="today">${fmtHMS(liveSecs(subj, iso))}</b><small>today</small></span>
       <span class="ck-all"><b data-ck="total">${fmtHMS(totalSecs(subj))}</b><small>total</small></span>
       ${open ? `<form class="ck-add" data-clockform="${subj}">
-        <label class="eyebrow" for="ckAdd-${subj}">Add minutes to today</label>
+        <label class="eyebrow" for="ckAdd-${subj}">Add minutes</label>
         <input id="ckAdd-${subj}" type="text" inputmode="numeric" placeholder="45 or 1:30" autocomplete="off" aria-label="Minutes to add">
+        <select id="ckDay-${subj}" class="ck-day-sel" aria-label="Which day">
+          ${(() => {
+            const opts = [];
+            for (let d = Math.max(1, TODAY - 6); d <= TODAY; d++) {
+              const iso = isoDay(dayDate(d));
+              const label = d === TODAY ? `Day ${d} (Today)` : `Day ${d} · ${fmt(d)}`;
+              opts.push(`<option value="${iso}"${d === TODAY ? " selected" : ""}>${label}</option>`);
+            }
+            return opts.join("");
+          })()}
+        </select>
         <button class="btn sm" type="submit">Add</button>
       </form>` : ""}
     </div>`;
@@ -219,11 +230,11 @@ function parseMins(raw) {
   m = t.match(/^(\d+)m$/); if (m) return +m[1] * 60;
   return 0;
 }
-function clockLog(subj, raw) {
+function clockLog(subj, raw, isoOverride) {
   const sec = parseMins(raw);
   if (sec <= 0 || sec > 12 * 3600) return false;
   if (state.run && state.run.subj === subj) commitRun();
-  const k = isoDay(new Date());
+  const k = isoOverride || isoDay(new Date());
   const rec = (state.time[k] = state.time[k] || { math: 0, eng: 0, it: 0 });
   rec[subj] = (rec[subj] || 0) + sec;
   ui.clockAdd = null;
@@ -759,7 +770,9 @@ document.addEventListener("submit", (e) => {
   e.preventDefault();
   const subj = form.dataset.clockform;
   const inp = form.querySelector("input");
-  if (!clockLog(subj, inp && inp.value)) {
+  const daySel = form.querySelector(".ck-day-sel");
+  const isoOverride = daySel ? daySel.value : null;
+  if (!clockLog(subj, inp && inp.value, isoOverride)) {
     if (inp) { inp.classList.add("bad"); inp.focus(); }
   }
 });

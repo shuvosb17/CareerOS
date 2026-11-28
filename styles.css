@@ -183,6 +183,7 @@ h1.title em { font-style: italic; font-weight: 400; color: var(--red); letter-sp
 .ck-add label { width: 100%; margin: 0; }
 .ck-add input { flex: 1; min-width: 110px; max-width: 160px; padding: 8px 10px; font: 400 14px var(--mono); background: var(--sheet); color: var(--ink); border: 1px solid var(--ink); }
 .ck-add input.bad { border-color: var(--red); outline: 1px solid var(--red); }
+.ck-day-sel { flex: 1; min-width: 140px; padding: 8px 10px; font: 400 13px var(--mono); background: var(--sheet); color: var(--ink); border: 1px solid var(--ink-3); border-radius: 0; cursor: pointer; }
 @keyframes ckpulse { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .clock.run .ck-now i { animation: none; } }
 .topic { font: 400 clamp(26px, 2.5vw, 36px)/1.06 var(--serif); overflow-wrap: anywhere; letter-spacing: -.025em; margin: 22px 0 8px; }
