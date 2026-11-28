@@ -342,17 +342,17 @@ function qPick(j) {
   if (!it || j >= it.opts.length) return;
   if (s.mode === "practice" && it.pick != null) return;
   it.pick = it.pick === j ? null : j;
-  qbSave(); renderExam();
+  qbSave(true); renderExam();
 }
 function qGoto(i) {
   const s = qb.active; if (!s) return;
   s.cur = Math.max(0, Math.min(s.items.length - 1, i));
-  qbSave(); renderExam();
+  qbSave(true); renderExam();
 }
 function qFlag() {
   const s = qb.active; if (!s) return;
   s.items[s.cur].flag = !s.items[s.cur].flag;
-  qbSave(); renderExam();
+  qbSave(true); renderExam();
 }
 function qSubmit() {
   const s = qb.active; if (!s) return;
@@ -702,7 +702,7 @@ document.addEventListener("click", (e) => {
       const s = qbBuildSession({ topicIds: [tp.id], count: Math.min(20, n), shuffleQ: true, shuffleO: false, filter: "all", mins: 0, mode: "practice" });
       if (!s) { qFlash("No questions match.", true); break; }
       if (qb.active && !confirm("Replace the exam that is in progress?")) return;
-      qb.active = s; qbSave(); qEnsureTick(); qui.screen = "run";
+      qb.active = s; qbSave(true); qEnsureTick(); qui.screen = "run";
       break;
     }
     case "addsubj": {
@@ -787,11 +787,11 @@ document.addEventListener("click", (e) => {
       const s = qbBuildSession({ topicIds: qui.sel, count: st.count, shuffleQ: st.shuffleQ, shuffleO: st.shuffleO, filter: st.filter, mins: st.mins, mode: st.mode });
       if (!s) { qFlash("No questions match these settings.", true); break; }
       if (qb.active && !confirm("Replace the exam that is in progress?")) return;
-      qb.active = s; qbSave(); qEnsureTick(); qui.screen = "run";
+      qb.active = s; qbSave(true); qEnsureTick(); qui.screen = "run";
       break;
     }
     case "resume": qui.screen = "run"; qEnsureTick(); break;
-    case "discard": if (!confirm("Discard the exam in progress? Your answers will be lost.")) return; qb.active = null; qbSave(); break;
+    case "discard": if (!confirm("Discard the exam in progress? Your answers will be lost.")) return; qb.active = null; qbSave(true); break;
     case "pick": qPick(+parts[1]); return;
     case "goto": qGoto(+parts[1]); return;
     case "prev": qGoto(qb.active.cur - 1); return;
@@ -811,7 +811,7 @@ document.addEventListener("click", (e) => {
       const s = qbBuildSession({ topicIds: at.topicIds, onlyIds: ids, count: 0, shuffleQ: qui.setup.shuffleQ, shuffleO: qui.setup.shuffleO, mins: 0, mode: at.mode });
       if (!s) { qFlash("Those questions no longer exist in the bank.", true); break; }
       if (qb.active && !confirm("Replace the exam that is in progress?")) return;
-      qb.active = s; qbSave(); qEnsureTick(); qui.screen = "run";
+      qb.active = s; qbSave(true); qEnsureTick(); qui.screen = "run";
       break;
     }
     case "export":

@@ -167,6 +167,6 @@ function arFight() {
   });
   if (!s) { ar.flash = "Those questions no longer exist."; ar.flashBad = true; renderAll(); return; }
   if (qb.active && !confirm("Replace the exam that is in progress?")) return;
-  qb.active = s; qbSave(); qEnsureTick(); qui.screen = "run";
+  qb.active = s; qbSave(true); qEnsureTick(); qui.screen = "run";
   setView("exam"); renderAll();
 }

@@ -135,13 +135,13 @@ const qb = (() => {
 })();
 
 let qbSaveFailed = false;
-function qbSave() {
+function qbSave(localOnly) {
   try { localStorage.setItem(QB_KEY, JSON.stringify(qb)); qbSaveFailed = false; }
   catch (e) { qbSaveFailed = true; }
-  if (window.Sync && typeof Sync.queueQbank === "function") Sync.queueQbank();
+  if (!localOnly && window.Sync && typeof Sync.queueQbank === "function") Sync.queueQbank();
   return !qbSaveFailed;
 }
-qbSave(); // persist Job Math seed / subject migrations
+qbSave(true); // persist Job Math seed / subject migrations
 
 const qbId = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const bnDigits = (s) => String(s).replace(/[০-৯]/g, (d) => "০১২৩৪৫৬৭৮৯".indexOf(d));
@@ -386,13 +386,15 @@ function qbAddSubject(name) {
   if (ex) return ex.id;
   const s = { id: qbId("sub"), name };
   qb.subjects.push(s);
-  qbSave();
+  qbSave(true);
+  if (window.Sync && typeof Sync.queueSubjects === "function") Sync.queueSubjects([s]);
   return s.id;
 }
 function qbDeleteSubject(id) {
   if (qbTopicsOf(id).length) return false;
   qb.subjects = qb.subjects.filter((s) => s.id !== id);
-  qbSave();
+  qbSave(true);
+  if (window.Sync && typeof Sync.queueDeleteSubjects === "function") Sync.queueDeleteSubjects([id]);
   return true;
 }
 function qbAddTopic(subjectId, name, parentId) {
@@ -403,7 +405,8 @@ function qbAddTopic(subjectId, name, parentId) {
   if (ex) return ex.id;
   const t = { id: qbId("top"), subjectId, name, parentId: pid, order: qbKids(subjectId, pid).length };
   qb.topics.push(t);
-  qbSave();
+  qbSave(true);
+  if (window.Sync && typeof Sync.queueTopics === "function") Sync.queueTopics([t]);
   return t.id;
 }
 function qbRenameTopic(id, name) {
@@ -411,7 +414,8 @@ function qbRenameTopic(id, name) {
   name = qbClean(name);
   if (!t || !name) return false;
   t.name = name;
-  qbSave();
+  qbSave(true);
+  if (window.Sync && typeof Sync.queueTopics === "function") Sync.queueTopics([t]);
   return true;
 }
 // removes the topic, everything below it, and all their questions
@@ -420,28 +424,33 @@ function qbDeleteTopic(id) {
   qb.questions.filter((q) => gone.has(q.topicId)).forEach((q) => delete qb.stats[q.id]);
   qb.questions = qb.questions.filter((q) => !gone.has(q.topicId));
   qb.topics = qb.topics.filter((t) => !gone.has(t.id));
-  qbSave();
+  qbSave(true);
+  if (window.Sync && typeof Sync.queueDeleteTopics === "function") Sync.queueDeleteTopics([...gone]);
 }
 function qbAddQuestions(topicId, items) {
-  let n = 0;
+  const added = [];
   items.forEach((it) => {
-    qb.questions.push({ id: qbId("q"), topicId, q: it.q, opts: it.opts.slice(), ans: it.ans, exp: it.exp || "", added: Date.now() });
-    n++;
+    const q = { id: qbId("q"), topicId, q: it.q, opts: it.opts.slice(), ans: it.ans, exp: it.exp || "", added: Date.now() };
+    qb.questions.push(q);
+    added.push(q);
   });
-  qbSave();
-  return n;
+  qbSave(true);
+  if (added.length && window.Sync && typeof Sync.queueQuestions === "function") Sync.queueQuestions(added);
+  return added.length;
 }
 function qbUpdateQuestion(id, patch) {
   const q = qb.questions.find((x) => x.id === id);
   if (!q) return false;
   Object.assign(q, patch);
-  qbSave();
+  qbSave(true);
+  if (window.Sync && typeof Sync.queueQuestions === "function") Sync.queueQuestions([q]);
   return true;
 }
 function qbDeleteQuestion(id) {
   qb.questions = qb.questions.filter((q) => q.id !== id);
   delete qb.stats[id];
-  qbSave();
+  qbSave(true);
+  if (window.Sync && typeof Sync.queueDeleteQuestions === "function") Sync.queueDeleteQuestions([id]);
 }
 function qbTopicStats(tid, own) {
   const qs = own ? qbOwnQuestionsOf(tid) : qbQuestionsOf(tid);
@@ -514,16 +523,18 @@ function qbWeakness() {
 }
 function qbMaster(qid) {
   const st = qb.stats[qid]; if (!st || !(st.wrong > 0)) return;
-  st.mastered = true; st.streak = QB_MASTER_STREAK; qbSave();
+  st.mastered = true; st.streak = QB_MASTER_STREAK; qbSave(true);
   if (window.Sync && typeof Sync.queueStats === "function") Sync.queueStats([qid]);
 }
 function qbReopen(qid) {
   const st = qb.stats[qid]; if (!st) return;
-  st.mastered = false; st.streak = 0; qbSave();
+  st.mastered = false; st.streak = 0; qbSave(true);
+  if (window.Sync && typeof Sync.queueStats === "function") Sync.queueStats([qid]);
 }
 function qbMistakeNote(qid, text) {
   const st = qb.stats[qid]; if (!st) return;
-  st.note = String(text || "").slice(0, 600); qbSave();
+  st.note = String(text || "").slice(0, 600); qbSave(true);
+  if (window.Sync && typeof Sync.queueStats === "function") Sync.queueStats([qid]);
 }
 const qbOpenCount = () => qb.questions.reduce((n, q) => n + (qbIsOpen(qb.stats[q.id]) ? 1 : 0), 0);
 
@@ -601,7 +612,7 @@ function qbFinish(s) {
   qb.attempts.unshift(att);
   qb.attempts = qb.attempts.slice(0, QB_ATTEMPT_LIMIT);
   qb.active = null;
-  qbSave();
+  qbSave(true);
   if (window.Sync) {
     if (typeof Sync.queueStats === "function") Sync.queueStats(s.items.map((it) => it.id));
     if (typeof Sync.queueAttempts === "function") Sync.queueAttempts();

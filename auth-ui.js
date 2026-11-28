@@ -43,10 +43,17 @@
   async function startApp() {
     hideGate();
     paintUser();
-    Sync.setStatus(Sync.status === "need-config" ? "need-config" : Sync.status || "ok");
+    Sync.setStatus(Sync.status === "need-config" ? "need-config" : Sync.status || "ok", Sync.lastError);
     if (typeof window.startCareerApp === "function") window.startCareerApp();
     else if (typeof renderAll === "function") renderAll();
   }
+
+  window.onSyncPulled = function () {
+    if (!window.__careerStarted) return;
+    const ae = document.activeElement;
+    if (ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)) return;
+    if (typeof renderAll === "function") renderAll();
+  };
 
   async function boot() {
     setErr("");
@@ -122,6 +129,16 @@
     });
 
     document.addEventListener("click", async (e) => {
+      const chip = e.target.closest("#syncChip");
+      if (chip) {
+        if (Sync.status === "need-auth") { showGate("auth"); return; }
+        if (Sync.status === "need-config") { showGate("config"); return; }
+        const res = await Sync.syncNow();
+        if (res && !res.ok && Sync.lastError) {
+          alert("Sync error: " + Sync.lastError);
+        }
+        return;
+      }
       const t = e.target.closest("[data-signout]");
       if (!t) return;
       e.preventDefault();
