@@ -218,6 +218,35 @@ h1.title em { font-style: italic; font-weight: 400; color: var(--red); letter-sp
 .coming span.l i { width: 7px; height: 7px; margin-right: 7px; flex-shrink: 0; display: inline-block; }
 .coming button:hover .n { color: var(--red); }
 
+/* Recovery mode: a deliberate, bounded path through work from missed days. */
+.recovery { margin-top: 44px; padding: 22px 24px 24px; border: 1px solid var(--ink); border-left: 5px solid var(--yellow); background: color-mix(in srgb, var(--yellow) 10%, var(--sheet)); }
+.rec-today { margin-top: 32px; }
+.rec-head, .cov-head { display: flex; align-items: start; justify-content: space-between; gap: 18px; }
+.rec-head h3, .cov-head h3 { font: 400 28px/1.05 var(--serif); letter-spacing: -.025em; margin-top: 7px; }
+.rec-stamp { flex-shrink: 0; padding: 5px 8px; border: 1px solid var(--ink); font: 500 10px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.rec-copy { max-width: 76ch; margin-top: 12px; color: var(--ink-2); font-size: 13.5px; }
+.rec-modes { display: flex; flex-wrap: wrap; gap: 0; margin-top: 18px; }
+.rec-mode { padding: 9px 12px; border: 1px solid var(--ink); margin-right: -1px; font: 500 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; background: transparent; }
+.rec-mode.on { position: relative; z-index: 1; background: var(--ink); color: var(--paper); }
+.rec-cap { display: flex; align-items: end; flex-wrap: wrap; gap: 10px 14px; margin-top: 18px; }
+.rec-cap label { display: flex; align-items: baseline; gap: 8px; }
+.rec-cap label > span { display: inline-block; }
+.rec-cap input { width: 78px; padding: 8px 9px; border: 1px solid var(--ink); background: var(--sheet); color: var(--ink); font: 500 14px var(--mono); }
+.rec-cap small { font: 400 11px var(--mono); color: var(--ink-3); }
+.rec-result { margin-top: 14px; font: italic 400 18px/1.35 var(--serif); }
+.rec-queue { margin-top: 16px; border-top: 1px solid var(--ink); }
+.rec-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto auto; align-items: center; gap: 10px 14px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.rec-row b { display: block; font: 400 16px/1.2 var(--serif); }
+.rec-row small { display: block; margin-top: 2px; font: 400 10px var(--mono); color: var(--ink-3); }
+.rec-day, .rec-min { font: 500 11px var(--mono); color: var(--ink-2); }
+.rec-min { white-space: nowrap; }
+.rec-overflow { margin-top: 12px; color: var(--red); font: 500 11px var(--mono); }
+.rec-defer { display: grid; gap: 6px; margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--ink-3); }
+.rec-defer button { width: fit-content; max-width: 100%; text-align: left; font: 400 14px/1.3 var(--serif); text-decoration: underline; text-decoration-style: dashed; text-underline-offset: 3px; }
+.rec-defer button:hover { color: var(--red); }
+.rec-defer small { font: 400 10px var(--mono); color: var(--ink-3); }
+.rec-deferred { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 14px; font: 400 11px var(--mono); color: var(--ink-2); }
+
 /* progress, as segmented lines */
 .glance { margin-top: 56px; border-top: 1px solid var(--ink); }
 .g-row { display: grid; grid-template-columns: 230px minmax(0, 1fr) 110px; gap: 32px; align-items: center; padding: 26px 0; border-bottom: 1px solid var(--rule); }
@@ -340,6 +369,18 @@ h1.title em { font-style: italic; font-weight: 400; color: var(--red); letter-sp
 .tag { font: 500 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 3px 7px; border: 1px solid currentColor; white-space: nowrap; }
 .tag.math { color: var(--blue); } .tag.eng { color: var(--red); } .tag.it { color: var(--it); } .tag.miss { color: var(--ink-2); }
 .empty { padding: 28px 0; color: var(--ink-3); font: italic 300 20px var(--serif); border-bottom: 1px solid var(--rule); }
+
+/* Question-bank coverage is a readiness check, not a progress proxy. */
+.coverage { margin-top: 56px; padding: 20px 0 0; border-top: 1px solid var(--ink); }
+.coverage > .meta { max-width: 72ch; margin-top: 10px; }
+.cov-rows { margin-top: 18px; border-top: 1px solid var(--ink); }
+.cov-row { display: grid; grid-template-columns: 120px minmax(80px, 1fr) 68px minmax(180px, .8fr); gap: 16px; align-items: center; padding: 13px 0; border-bottom: 1px solid var(--rule); }
+.cov-row > span:first-child { font: 400 18px var(--serif); }
+.cov-row b { font: 500 14px var(--mono); text-align: right; }
+.cov-row small { font: 400 10px/1.35 var(--mono); color: var(--ink-3); }
+.cov-bar { display: block; height: 10px; background: var(--rule); position: relative; overflow: hidden; }
+.cov-bar i { position: absolute; inset: 0 auto 0 0; background: var(--ink); }
+.cov-row.math .cov-bar i { background: var(--blue); }.cov-row.eng .cov-bar i { background: var(--red); }.cov-row.it .cov-bar i { background: var(--it); }
 
 /* ==========================================================================
    SHELF
@@ -763,6 +804,10 @@ textarea.notes { width: 100%; min-height: 168px; margin-top: 10px; border: 0; ou
   .q-prog { font-size: 26px; }
   .q-opt { padding: 14px; font-size: 17px; }
   .stats { grid-template-columns: 1fr 1fr; }
+  .rec-row { grid-template-columns: 34px minmax(0, 1fr) auto; }
+  .rec-row .q-link { grid-column: 2 / -1; justify-self: start; }
+  .cov-row { grid-template-columns: 92px minmax(70px, 1fr) 44px; gap: 10px; }
+  .cov-row small { grid-column: 2 / -1; }
   .stat { border-bottom: 1px solid var(--rule); padding-left: 0; }
   .sec-head { flex-direction: column; align-items: flex-start; gap: 14px; }
   .it-grid { grid-template-columns: 1fr; }

@@ -1,5 +1,8 @@
 .vercel
 .DS_Store
 *.log
+.env
 .env.local
 .env*.local
+# Optional: uncomment to keep real keys out of git (then inject at deploy).
+# config.js

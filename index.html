@@ -1,27 +1,33 @@
 <!doctype html>
 <html lang="en" data-theme="light">
+
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Two Hundred Days — BCS Prep Ledger</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,200..700;1,9..144,200..700&family=Instrument+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Noto+Serif+Bengali:wght@400;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,200..700;1,9..144,200..700&family=Instrument+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Noto+Serif+Bengali:wght@400;600&display=swap"
+    rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 </head>
+
 <body>
   <div id="authGate" class="auth-gate" hidden>
     <div class="auth-card">
       <p class="eyebrow">CareerOS</p>
       <h2 class="auth-title">Two Hundred <em>Days</em></h2>
       <div data-auth-cfg hidden>
-        <p class="auth-lead">Cloud sync needs your Supabase URL and anon key in <code>config.js</code> (see <code>config.example.js</code>). Run <code>supabase/schema.sql</code> in the SQL editor first.</p>
+        <p class="auth-lead">Cloud sync needs your Supabase URL and anon key in <code>config.js</code> (see
+          <code>config.example.js</code>). Run <code>supabase/schema.sql</code> in the SQL editor first.</p>
         <button type="button" class="btn" data-auth-dismiss>Continue on this device</button>
       </div>
       <form data-auth-form data-mode="signin">
         <p class="auth-lead">Sign in to sync the bank, timers, and progress across your devices.</p>
         <label class="auth-field">Email<input name="email" type="email" autocomplete="username" required /></label>
-        <label class="auth-field">Password<input name="password" type="password" autocomplete="current-password" required minlength="6" /></label>
+        <label class="auth-field">Password<input name="password" type="password" autocomplete="current-password"
+            required minlength="6" /></label>
         <p id="authErr" class="auth-err" hidden></p>
         <div class="auth-actions">
           <button type="submit" class="btn" data-auth-submit>Sign in</button>
@@ -33,55 +39,55 @@
   </div>
 
   <div id="appRoot">
-  <header class="mast">
-    <div class="wrap">
-      <div class="mast-top eyebrow">
-        <span id="mastDate"></span>
-        <span id="syncChip" class="sync-chip" data-state="boot" hidden>Starting…</span>
-      </div>
-      <div class="mast-title">
-        <h1 class="title">Two Hundred <em>Days</em></h1>
+    <header class="mast">
+      <div class="wrap">
+        <div class="mast-top eyebrow">
+          <span id="mastDate"></span>
+          <span id="syncChip" class="sync-chip" data-state="boot" hidden>Starting…</span>
+        </div>
+        <div class="mast-title">
+          <h1 class="title">Two Hundred <em>Days</em></h1>
           <div class="mast-actions">
-          <div id="authUser" class="profile-wrap" hidden>
-            <button class="profile-btn" id="profileBtn" aria-haspopup="true" aria-expanded="false" title="Account">
-              <span class="profile-icon" id="profileInitial">?</span>
-            </button>
-            <div class="profile-drop" id="profileDrop" hidden>
-              <p class="profile-email" id="profileEmail"></p>
-              <hr class="profile-rule">
-              <button type="button" class="profile-signout" data-signout>Sign out</button>
+            <div id="authUser" class="profile-wrap" hidden>
+              <button class="profile-btn" id="profileBtn" aria-haspopup="true" aria-expanded="false" title="Account">
+                <span class="profile-icon" id="profileInitial">?</span>
+              </button>
+              <div class="profile-drop" id="profileDrop" hidden>
+                <p class="profile-email" id="profileEmail"></p>
+                <hr class="profile-rule">
+                <button type="button" class="profile-signout" data-signout>Sign out</button>
+              </div>
             </div>
+            <button class="btn ghost hide-s" id="themeToggle">Night</button>
+            <button class="btn" id="openToday">Open today</button>
           </div>
-          <button class="btn ghost hide-s" id="themeToggle">Night</button>
-          <button class="btn" id="openToday">Open today</button>
         </div>
       </div>
-    </div>
-  </header>
+    </header>
 
-  <nav class="tabs" aria-label="Sections">
-    <div class="wrap" id="nav">
-      <button class="tab on" data-view="today"><span class="n">01</span>Today</button>
-      <button class="tab tab-it" data-view="it"><span class="n">02</span>IT<em aria-label="Star">★</em></button>
-      <button class="tab" data-view="trail"><span class="n">03</span>Trail</button>
-      <button class="tab" data-view="contents"><span class="n">04</span>Contents</button>
-      <button class="tab" data-view="ledger"><span class="n">05</span>Ledger</button>
-      <button class="tab" data-view="shelf"><span class="n">06</span>Shelf</button>
-      <button class="tab" data-view="exam"><span class="n">07</span>Exam</button>
-      <button class="tab tab-ar" data-view="arena"><span class="n">08</span>Mistake Arena<em hidden>0</em></button>
-    </div>
-  </nav>
+    <nav class="tabs" aria-label="Sections">
+      <div class="wrap" id="nav">
+        <button class="tab on" data-view="today"><span class="n">01</span>Today</button>
+        <button class="tab tab-it" data-view="it"><span class="n">02</span>IT<em aria-label="Star">★</em></button>
+        <button class="tab" data-view="trail"><span class="n">03</span>Trail</button>
+        <button class="tab" data-view="contents"><span class="n">04</span>Contents</button>
+        <button class="tab" data-view="ledger"><span class="n">05</span>Ledger</button>
+        <button class="tab" data-view="shelf"><span class="n">06</span>Shelf</button>
+        <button class="tab" data-view="exam"><span class="n">07</span>Exam</button>
+        <button class="tab tab-ar" data-view="arena"><span class="n">08</span>Mistake Arena<em hidden>0</em></button>
+      </div>
+    </nav>
 
-  <main class="wrap">
-    <section class="view active" id="view-today"></section>
-    <section class="view" id="view-trail"></section>
-    <section class="view" id="view-contents"></section>
-    <section class="view" id="view-ledger"></section>
-    <section class="view" id="view-shelf"></section>
-    <section class="view" id="view-exam"></section>
-    <section class="view" id="view-arena"></section>
-    <section class="view" id="view-it"></section>
-  </main>
+    <main class="wrap">
+      <section class="view active" id="view-today"></section>
+      <section class="view" id="view-trail"></section>
+      <section class="view" id="view-contents"></section>
+      <section class="view" id="view-ledger"></section>
+      <section class="view" id="view-shelf"></section>
+      <section class="view" id="view-exam"></section>
+      <section class="view" id="view-arena"></section>
+      <section class="view" id="view-it"></section>
+    </main>
   </div>
 
   <div class="scrim" id="scrim"></div>
@@ -89,13 +95,14 @@
 
   <script src="config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.84.0/dist/umd/supabase.min.js"></script>
-  <script src="sync.js?v=5"></script>
+  <script src="sync.js?v=6"></script>
   <script src="it-syllabus.js"></script>
   <script src="data.js"></script>
-  <script src="exams.js?v=6"></script>
-  <script src="exam-ui.js?v=3"></script>
-  <script src="arena-ui.js?v=2"></script>
-  <script src="app.js?v=2"></script>
+  <script src="exams.js?v=7"></script>
+  <script src="exam-ui.js?v=4"></script>
+  <script src="arena-ui.js?v=3"></script>
+  <script src="app.js?v=3"></script>
   <script src="auth-ui.js?v=2"></script>
 </body>
+
 </html>

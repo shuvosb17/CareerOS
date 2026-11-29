@@ -198,6 +198,7 @@
       l: {
         v: st.v, checks: st.checks, over: st.over, notes: st.notes, conf: st.conf,
         resProg: st.resProg, customRes: st.customRes, sessions: st.sessions, time: st.time,
+        recovery: st.recovery,
       },
     });
   }
@@ -251,6 +252,7 @@
       customRes: Array.isArray(d.customRes) ? d.customRes : [],
       sessions: d.sessions || {},
       time: d.time || {},
+      recovery: d.recovery || { dailyMins: 45, mode: "deadline", deferred: {} },
       run,
     });
     try {
@@ -271,6 +273,7 @@
       customRes: st.customRes,
       sessions: st.sessions,
       time: st.time,
+      recovery: st.recovery,
     };
   }
 

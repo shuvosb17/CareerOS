@@ -19,7 +19,7 @@ const VIEWS = ["today", "it", "trail", "contents", "ledger", "shelf", "exam", "a
 // The ledger holds only what you do. Version 2 starts clean: older data came from the demo plan.
 const LEDGER_V = 2;
 const state = (() => {
-  const fresh = { v: LEDGER_V, checks: {}, over: {}, notes: {}, conf: {}, resProg: {}, customRes: [], sessions: {}, time: {}, run: null };
+  const fresh = { v: LEDGER_V, checks: {}, over: {}, notes: {}, conf: {}, resProg: {}, customRes: [], sessions: {}, time: {}, run: null, recovery: { dailyMins: 45, mode: "deadline", deferred: {} } };
   try {
     const raw = JSON.parse(localStorage.getItem("bcs-ledger") || "null");
     if (raw && raw.v === LEDGER_V) return Object.assign(fresh, raw);
@@ -132,6 +132,124 @@ function streak() { if (TODAY < 1) return 0; let s = 0; for (let d = TODAY - (st
 function doneDays() { let n = 0; for (let d = 1; d <= TOTAL_DAYS; d++) if (status(d) === "done") n++; return n; }
 function studyDone() { let n = 0; for (let d = 1; d <= TOTAL_DAYS; d++) if (PLAN[d].type === "study" && status(d) === "done") n++; return n; }
 function totalHours() { return LANES.reduce((a, s) => a + totalSecs(s), 0) / 3600; }
+
+/* ---------- recovery mode ---------- */
+// Recovery deliberately works from the same task checks as the normal plan. Completing a
+// recovery block therefore closes the original missed task instead of creating a second,
+// disconnected checklist.
+function recoveryState() {
+  const r = state.recovery && typeof state.recovery === "object" ? state.recovery : {};
+  state.recovery = {
+    dailyMins: clamp(Math.round(Number(r.dailyMins) || 45), 15, 360),
+    mode: ["deadline", "sustainable", "triage"].includes(r.mode) ? r.mode : "deadline",
+    deferred: r.deferred && typeof r.deferred === "object" ? r.deferred : {},
+  };
+  return state.recovery;
+}
+function recoveryKey(d, subj, i) { return `${d}|${subj}|${i}`; }
+function recoveryItems() {
+  const r = recoveryState(), out = [];
+  for (let d = 1; d < TODAY; d++) {
+    if (status(d) === "done") continue;
+    LANES.forEach((subj) => tasksFor(d, subj).forEach(([title, mins], i) => {
+      if (isChecked(d, subj, i)) return;
+      const key = recoveryKey(d, subj, i);
+      const low = /note|log|job solution review/i.test(title);
+      const practice = /mcq|quiz|model test|past paper|mistake/i.test(title);
+      const priority = (practice ? 30 : 20) + (low ? -12 : 0) + Math.min(8, TODAY - d);
+      out.push({ key, d, subj, i, title, mins, low, priority, deferred: !!r.deferred[key] });
+    }));
+  }
+  return out.sort((a, b) => b.priority - a.priority || a.d - b.d || a.i - b.i);
+}
+function recoveryPlan() {
+  const r = recoveryState();
+  const all = recoveryItems();
+  const active = all.filter((x) => !x.deferred);
+  const deferred = all.filter((x) => x.deferred);
+  const backlog = active.reduce((n, x) => n + x.mins, 0);
+  const capacity = r.dailyMins;
+  const daysNeeded = backlog ? Math.ceil(backlog / capacity) : 0;
+  const horizon = Math.min(7, Math.max(1, TOTAL_DAYS - DAY_NOW + 1));
+  const blocks = Array.from({ length: horizon }, (_, i) => ({ d: DAY_NOW + i, left: capacity, items: [] }));
+  active.forEach((item) => {
+    let remaining = item.mins;
+    for (const block of blocks) {
+      if (!remaining || !block.left) continue;
+      const mins = Math.min(remaining, block.left);
+      block.items.push({ ...item, mins, whole: mins === item.mins });
+      block.left -= mins;
+      remaining -= mins;
+    }
+  });
+  const scheduled = blocks.reduce((n, b) => n + b.items.reduce((s, x) => s + x.mins, 0), 0);
+  return { all, active, deferred, backlog, capacity, daysNeeded, blocks, scheduled, unscheduled: Math.max(0, backlog - scheduled) };
+}
+const recHours = (mins) => mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60 ? `${mins % 60}m` : ""}`.trim() : `${mins}m`;
+function recoveryDate(days) {
+  const d = new Date(dayDate(TOTAL_DAYS).getTime() + days * DAY_MS);
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+function recoveryPanel(where) {
+  const r = recoveryState(), p = recoveryPlan();
+  const modeText = {
+    deadline: `Keep ${fmt(TOTAL_DAYS, { day: "numeric", month: "short" })}: recover about ${recHours(Math.ceil(p.backlog / Math.max(1, TOTAL_DAYS - DAY_NOW + 1)))} extra per remaining day.`,
+    sustainable: p.backlog ? `At ${recHours(p.capacity)} a day, clear the backlog in about ${p.daysNeeded} day${p.daysNeeded === 1 ? "" : "s"}; a sustainable finish is ${recoveryDate(p.daysNeeded)}.` : "No recovery work is waiting.",
+    triage: p.deferred.length ? `${recHours(p.deferred.reduce((n, x) => n + x.mins, 0))} is explicitly deferred. The remaining recovery queue takes about ${p.daysNeeded} day${p.daysNeeded === 1 ? "" : "s"}.` : "Defer only note-taking and duplicate-review tasks; core learning and practice stay in the queue.",
+  };
+  const modeButton = (id, label) => `<button class="rec-mode ${r.mode === id ? "on" : ""}" data-rec="mode:${id}">${label}</button>`;
+  const rows = p.blocks.flatMap((b) => b.items.map((x) => ({ ...x, target: b.d }))).slice(0, where === "today" ? 3 : 7);
+  const queued = rows.length ? `<div class="rec-queue">${rows.map((x) => `<div class="rec-row"><span class="rec-day">D${x.target}</span><span><b>${esc(x.title)}</b><small>${SUBJ[x.subj].short} · missed day ${x.d}</small></span><span class="rec-min">${x.mins}m</span>${x.whole ? `<button class="q-link" data-rec="complete:${x.key}">Done</button>` : ""}</div>`).join("")}</div>` : "";
+  const triage = r.mode === "triage" && p.active.filter((x) => x.low).length
+    ? `<div class="rec-defer"><span class="eyebrow">Low-impact items you may defer</span>${p.active.filter((x) => x.low).slice(0, 4).map((x) => `<button data-rec="defer:${x.key}">${esc(x.title)} <small>Day ${x.d} · ${x.mins}m</small></button>`).join("")}</div>` : "";
+  const restore = p.deferred.length
+    ? `<div class="rec-deferred"><span>${p.deferred.length} deferred item${p.deferred.length === 1 ? "" : "s"} · ${recHours(p.deferred.reduce((n, x) => n + x.mins, 0))}</span><button class="q-link" data-rec="restore:${p.deferred[0].key}">Restore next</button></div>` : "";
+  return `<section class="recovery ${where === "today" ? "rec-today" : ""}">
+    <div class="rec-head"><div><span class="eyebrow">Recovery mode</span><h3>${p.active.length ? `${p.active.length} unfinished task${p.active.length === 1 ? "" : "s"} · ${recHours(p.backlog)} to rescue` : "Your recovery queue is clear"}</h3></div><span class="rec-stamp">${p.all.length ? `${p.all.length} from missed days` : "On track"}</span></div>
+    ${p.all.length ? `<p class="rec-copy">Choose the rule for catching up. This never silently rewrites the plan; it only schedules unfinished tasks from missed days.</p>
+    <div class="rec-modes">${modeButton("deadline", "Keep deadline")}${modeButton("sustainable", "Sustainable")}${modeButton("triage", "Triage")}</div>
+    <form class="rec-cap" data-rec-form><label><span class="eyebrow">Recovery time each day</span><input name="dailyMins" type="number" min="15" max="360" step="5" value="${p.capacity}" inputmode="numeric" /> <small>minutes</small></label><button class="btn sm" type="submit">Update plan</button></form>
+    <p class="rec-result">${modeText[r.mode]}</p>${queued}${p.unscheduled ? `<p class="rec-overflow">${recHours(p.unscheduled)} remains after this week’s recovery blocks.</p>` : ""}${triage}${restore}` : `<p class="rec-copy">Finish a task from a missed day and it disappears here. The next missed day will become a small, visible recovery queue instead of silent debt.</p>`}
+  </section>`;
+}
+
+/* ---------- question-bank coverage ---------- */
+function coverageTokens(s) {
+  return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").split(" ")
+    .map((x) => x.endsWith("s") ? x.slice(0, -1) : x)
+    .filter((x) => x.length >= 4 && !["math", "english", "computer", "solution", "basic"].includes(x));
+}
+function plannedUnitsFor(subj) { return subj === "math" ? MATH_UNITS : subj === "eng" ? ENG_UNITS : IT_UNITS; }
+function bankQuestionsForPlanSubject(subj) {
+  if (typeof qb === "undefined") return [];
+  const direct = qbSubjectQuestions(subj);
+  const job = qb.subjects.find((s) => qbNorm(s.name) === qbNorm("Job Solution"));
+  if (!job) return direct;
+  const root = qbKids(job.id, null).find((t) => qbNorm(t.name) === qbNorm(subj === "eng" ? "English" : subj === "it" ? "IT" : "Math"));
+  return root ? [...direct, ...qbQuestionsOf(root.id)] : direct;
+}
+function bankCoverage(subj) {
+  const units = plannedUnitsFor(subj), qs = bankQuestionsForPlanSubject(subj);
+  const topicText = (q) => qbPath(q.topicId).map((t) => t.name).join(" ");
+  const ready = units.filter((u) => {
+    const wanted = coverageTokens(`${u.name} ${u.area}`);
+    return wanted.length && qs.some((q) => {
+      const have = new Set(coverageTokens(topicText(q)));
+      const overlap = wanted.filter((t) => have.has(t)).length;
+      // One distinctive term is enough for a narrow label such as “Fundamentals”; broad
+      // labels still need two terms so an unrelated question cannot inflate readiness.
+      return overlap >= Math.min(2, wanted.length) || (overlap === 1 && wanted.some((t) => t.length >= 9 && have.has(t)));
+    });
+  });
+  return { subj, total: units.length, ready: ready.length, questions: qs.length, pct: units.length ? Math.round((100 * ready.length) / units.length) : 0 };
+}
+function bankCoveragePanel() {
+  const rows = LANES.map(bankCoverage);
+  return `<section class="coverage"><div class="cov-head"><div><span class="eyebrow">Question-bank readiness</span><h3>Can today’s plan be practised here?</h3></div><button class="btn sm ghost" data-view="exam">Manage questions</button></div>
+    <p class="meta">A unit is ready only when its planned name matches a bank topic with questions. This is deliberately conservative: unmatched questions are not counted as coverage.</p>
+    <div class="cov-rows">${rows.map((r) => `<div class="cov-row ${r.subj}"><span>${SUBJ[r.subj].label}</span><span class="cov-bar"><i style="width:${r.pct}%"></i></span><b>${r.ready}/${r.total}</b><small>planned units ready · ${r.questions} bank questions</small></div>`).join("")}</div>
+  </section>`;
+}
 
 // Weekly score per subject, from the exams you actually took in the Exam tab.
 function quizScores() {
@@ -342,6 +460,7 @@ function renderToday() {
     <div class="readout">${peekHTML(D)}</div>
   </div>
 
+  ${recoveryPanel("today")}
   <div class="sheet">
     ${laneCol(D, "math", true)}
     ${laneCol(D, "eng", true)}
@@ -549,6 +668,8 @@ function renderLedger() {
     <div class="stat"><span class="eyebrow">Latest score</span><b>${latestAvg == null ? "—" : `${latestAvg}<small>%</small>`}</b><p>${gain == null ? "Needs two exams in a subject" : `${gain >= 0 ? "+" : ""}${gain} points since the first`}</p></div>
     <div class="stat"><span class="eyebrow">Streak</span><b>${streak()}<small>days</small></b><p>${missed.length} missed day${missed.length === 1 ? "" : "s"} to recover</p></div>
   </div>
+  ${recoveryPanel("ledger")}
+  ${bankCoveragePanel()}
   <div class="two">
     <div class="panel"><div class="eyebrow">Weekly score, % correct · <span style="color:var(--blue)">Math</span> / <span style="color:var(--red)">English</span> / <span style="color:var(--it)">IT</span></div><h3>Is it going up?</h3>${quiz}</div>
     <div class="panel"><div class="eyebrow">Study hours per week · <span style="color:var(--blue)">Math</span> / <span style="color:var(--red)">English</span> / <span style="color:var(--it)">IT</span></div><h3>Are you showing up?</h3>${hoursSvg}</div>
@@ -731,7 +852,7 @@ function setView(v) {
 }
 
 document.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-check],[data-day],[data-view],[data-seg],[data-complete],[data-close],[data-conf],[data-timer],[data-clock],[data-clockadd],[data-add],[data-saveres]");
+  const t = e.target.closest("[data-check],[data-day],[data-view],[data-seg],[data-complete],[data-close],[data-conf],[data-timer],[data-clock],[data-clockadd],[data-add],[data-saveres],[data-rec]");
   if (!t) return;
   const ds = t.dataset;
   if (ds.check) {
@@ -742,6 +863,18 @@ document.addEventListener("click", (e) => {
     const d = +ds.complete, wasDone = status(d) === "done";
     if (wasDone) delete state.over[d]; else state.over[d] = "done";
     Object.keys(state.checks).forEach((k) => { if (k.startsWith(`${d}-`)) delete state.checks[k]; });
+    save(); renderAll();
+  } else if (ds.rec) {
+    const [action, value] = ds.rec.split(":");
+    const r = recoveryState();
+    if (action === "mode" && ["deadline", "sustainable", "triage"].includes(value)) r.mode = value;
+    if (["complete", "defer", "restore"].includes(action)) {
+      const [d, subj, i] = value.split("|");
+      const key = recoveryKey(+d, subj, +i);
+      if (action === "complete") state.checks[`${d}-${subj}-${i}`] = true;
+      else if (action === "defer") r.deferred[key] = true;
+      else delete r.deferred[key];
+    }
     save(); renderAll();
   } else if (ds.conf) {
     const [subj, i, n] = ds.conf.split("|");
@@ -773,6 +906,14 @@ document.addEventListener("click", (e) => {
   }
 });
 document.addEventListener("submit", (e) => {
+  const recForm = e.target.closest("[data-rec-form]");
+  if (recForm) {
+    e.preventDefault();
+    const input = recForm.elements.dailyMins;
+    recoveryState().dailyMins = clamp(Math.round(Number(input && input.value) || 45), 15, 360);
+    save(); renderAll();
+    return;
+  }
   const form = e.target.closest("[data-clockform]");
   if (!form) return;
   e.preventDefault();
