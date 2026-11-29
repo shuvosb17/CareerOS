@@ -18,6 +18,7 @@ Ans: B`;
 const qui = {
   screen: "library", subj: null, sel: [], nodeId: null, ntab: "sub", qpage: 0,
   setup: { count: 0, shuffleQ: true, shuffleO: false, mode: "exam", mins: 0, filter: "all" },
+  etab: "library",
   result: null, rf: "all",
   imp: { subjectId: "", topicId: "", newTopic: "", text: "", key: "", keyOpen: false, keepDup: false, fix: {} },
   manage: { topicId: null, editing: null, from: "library" },
@@ -267,28 +268,14 @@ function qLibrary() {
   const tabs = qb.subjects.map((s) => `<button data-q="subj:${esc(s.id)}" class="${s.id === qui.subj ? "on" : ""}">${esc(s.name)}</button>`).join("");
   const hist = qb.attempts.slice(0, 6).map((a) => {
     const d = new Date(a.date);
-    return `<button class="q-hist" data-q="review:${esc(a.id)}">
+    return `<div class="q-hist-wrap"><button class="q-hist" data-q="review:${esc(a.id)}">
       <span class="d">${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}<small>${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</small></span>
       <span class="t">${esc(a.topicIds.map(qTopicName).join(" + "))}<small>${a.mode === "practice" ? "Practice" : "Exam"} · ${qFmt(a.secs)}</small></span>
       <span class="s">${a.correct}/${a.total}<small>${a.total ? Math.round((100 * a.correct) / a.total) : 0}%</small></span>
-    </button>`;
+    </button><button class="btn sm ghost" data-q="retake:${esc(a.id)}:all">Retake</button></div>`;
   }).join("");
 
-  return `
-  <div class="sec-head">
-    <h2>The <em>Exam</em></h2>
-    <p class="lede">Your own question bank. Tick one or more subtopics, set up a paper, and sit it here. Paste questions in once; they stay in this browser.</p>
-  </div>
-  ${resume}
-  <div class="toolbar">
-    <div class="seg">${tabs}</div>
-    <button class="btn sm ghost" data-q="addsubj">+ Subject</button>
-    <div class="legend">
-      <button class="btn sm" data-q="addq">Add questions</button>
-      <button class="btn sm ghost" data-q="bank">Questions Management</button>
-    </div>
-  </div>
-  ${subj && qbHasTree(subj.id) ? qTreeLibrary(subj, col) : subj ? `
+  const bodyMain = `${subj && qbHasTree(subj.id) ? qTreeLibrary(subj, col) : subj ? `
   <div class="q-subhead" style="--c:${col.c}">
     <div><h3>${esc(subj.name)}</h3><span class="eyebrow">${qPlural(topics.length, "subtopic")} · ${qPlural(subjQ, "question")}</span></div>
     <div class="q-subacts">
@@ -313,6 +300,27 @@ function qLibrary() {
     <span><b>${qPlural(qui.sel.length, "subtopic")}</b> selected · <b>${qPlural(selQ, "question")}</b></span>
     <span class="q-bar-r"><button class="q-link inv" data-q="clear">Clear</button><button class="btn" data-q="setup" ${selQ ? "" : "disabled"}>Set up exam</button></span>
   </div>` : ""}`;
+
+  const tabs2 = `<div class="toolbar" style="margin-top:12px"><div class="seg">
+    <button data-q="etab:library" class="${qui.etab === "library" ? "on" : ""}">Library</button>
+    <button data-q="etab:progress" class="${qui.etab === "progress" ? "on" : ""}">Progress</button>
+  </div></div>`;
+
+  return `
+  <div class="sec-head">
+    <h2>The <em>Exam</em></h2>
+  </div>
+  ${resume}
+  <div class="toolbar">
+    <div class="seg">${tabs}</div>
+    <button class="btn sm ghost" data-q="addsubj">+ Subject</button>
+    <div class="legend">
+      <button class="btn sm" data-q="addq">Add questions</button>
+      <button class="btn sm ghost" data-q="bank">Questions Management</button>
+    </div>
+  </div>
+  ${tabs2}
+  ${qui.etab === "progress" ? qProgress() : bodyMain}`;
 }
 
 /* ---------- SETUP ---------- */
@@ -460,6 +468,100 @@ function qReviewItem(it, i) {
     ${addMistake ? `<div class="q-rv-add"><button class="btn sm ghost" type="button" data-q="addmistake:${it.id}">Add to Mistake Arena</button></div>` : ""}
   </article>`;
 }
+function qPctAttempt(a) { return a && a.total ? Math.round((100 * a.correct) / a.total) : 0; }
+function qFmtMarks(m) {
+  if (m == null) return "—";
+  const v = Math.round(m * 100) / 100;
+  return Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
+}
+function qAttemptGroups() {
+  const by = new Map();
+  qb.attempts.forEach((a) => {
+    const root = a.retakeOf || `scope:${(a.topicIds || []).slice().sort().join(",")}`;
+    if (!by.has(root)) by.set(root, []);
+    by.get(root).push(a);
+  });
+  return [...by.entries()].map(([key, items]) => {
+    const chain = items.slice().sort((x, y) => (x.date || 0) - (y.date || 0));
+    const last = chain[chain.length - 1];
+    return { key, chain, last };
+  }).sort((a, b) => (b.last.date || 0) - (a.last.date || 0));
+}
+function qTrendSvg(attempts) {
+  const w = 280; const h = 64; const p = 8;
+  if (!attempts.length) return "";
+  const pts = attempts.map((a, i) => {
+    const x = attempts.length === 1 ? w / 2 : p + (i * (w - p * 2)) / (attempts.length - 1);
+    const y = p + (1 - (qPctAttempt(a) / 100)) * (h - p * 2);
+    return { x, y, pct: qPctAttempt(a) };
+  });
+  return `<svg class="q-trend" viewBox="0 0 ${w} ${h}" role="img" aria-label="Score trend">
+    <polyline points="${pts.map((pt) => `${pt.x},${pt.y}`).join(" ")}" fill="none" stroke="var(--ink)" stroke-width="2" />
+    ${pts.map((pt) => `<circle cx="${pt.x}" cy="${pt.y}" r="2.4" fill="var(--red)" />`).join("")}
+  </svg>`;
+}
+function qProgress() {
+  const groups = qAttemptGroups();
+  const sug = qbSuggestions();
+  const now = Date.now();
+  const day7 = now - 7 * 24 * 3600 * 1000;
+  const recent = qb.attempts.filter((a) => (a.date || 0) >= day7);
+  const avg = qb.attempts.length ? Math.round(qb.attempts.reduce((s, a) => s + qPctAttempt(a), 0) / qb.attempts.length) : 0;
+  const recentAvg = recent.length ? Math.round(recent.reduce((s, a) => s + qPctAttempt(a), 0) / recent.length) : null;
+  const split = sug.timeSplit || { weak: 35, mistakes: 25, newTopics: 40 };
+  return `<section class="q-section" style="margin-top:0">
+    <div class="stats q-bank-stats">
+      <div class="stat"><span class="eyebrow">Attempts</span><b>${qb.attempts.length}</b><p>${groups.length} paper group${groups.length === 1 ? "" : "s"}</p></div>
+      <div class="stat"><span class="eyebrow">Average score</span><b>${avg}<small>%</small></b><p>Across all attempts</p></div>
+      <div class="stat"><span class="eyebrow">Last 7 days</span><b>${recentAvg == null ? "—" : `${recentAvg}%`}</b><p>${recent.length} attempt${recent.length === 1 ? "" : "s"}</p></div>
+    </div>
+    <div class="q-sugs">
+      <div class="eyebrow">Focus today</div>
+      <div class="q-split"><i style="width:${split.weak}%"></i><i style="width:${split.mistakes}%"></i><i style="width:${split.newTopics}%"></i></div>
+      <p class="meta">Time split suggestion: ${split.weak}% weakest topic, ${split.mistakes}% mistakes, ${split.newTopics}% new/untouched.</p>
+      <div class="q-sug-list">${(sug.list || []).map((s) => `<article class="q-sug">
+        <b>${esc(s.title)}</b><p>${esc(s.reason)}</p>
+        ${s.action && s.action.kind === "topic-practice" ? `<button class="btn sm ghost" data-q="sugtopic:${esc(s.action.topicId)}">Start topic</button>` : ""}
+        ${s.action && s.action.kind === "drill-open" ? `<button class="btn sm ghost" data-q="sugopen">Drill open mistakes</button>` : ""}
+        ${s.action && s.action.kind === "retake-latest" ? `<button class="btn sm ghost" data-q="sugretake">Retake latest</button>` : ""}
+      </article>`).join("") || `<p class="meta">Take a few attempts to unlock suggestions.</p>`}</div>
+    </div>
+    <div class="q-groups">${groups.map((g) => {
+    const openScope = (() => {
+      const ids = new Set();
+      g.chain.forEach((a) => (a.items || []).forEach((it) => ids.add(it.id)));
+      return qbMistakes("open").filter((m) => ids.has(m.q.id)).length;
+    })();
+    const fixed = (() => {
+      const ids = new Set();
+      g.chain.forEach((a) => (a.items || []).forEach((it) => ids.add(it.id)));
+      return [...ids].filter((id) => {
+        const st = qb.stats[id];
+        return st && (st.wrong || 0) > 0 && st.mastered;
+      }).length;
+    })();
+    return `<article class="q-group">
+      <header>
+        <div><h4>${esc((g.last.topicIds || []).map(qTopicName).join(" + ") || "Mixed")}</h4><span class="eyebrow">${g.chain.length} attempt${g.chain.length === 1 ? "" : "s"} · ${openScope} open · ${fixed} fixed</span></div>
+        <button class="btn sm ghost" data-q="retake:${esc(g.last.id)}:all">Retake</button>
+      </header>
+      ${qTrendSvg(g.chain)}
+      <div class="q-at-rows">${g.chain.slice().reverse().map((a, idx, arr) => {
+        const prev = arr[idx + 1];
+        const delta = prev ? (qPctAttempt(a) - qPctAttempt(prev)) : null;
+        return `<button class="q-at-row" data-q="review:${esc(a.id)}">
+          <span>${new Date(a.date).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}</span>
+          <span>${qPctAttempt(a)}%</span>
+          <span>${qFmtMarks(a.marks)}</span>
+          <span>${a.wrong || 0}/${a.skipped || 0}</span>
+          <span>${qFmt(a.secs || 0)}</span>
+          <span>${delta == null ? "—" : delta > 0 ? `+${delta}` : String(delta)}</span>
+        </button>`;
+      }).join("")}</div>
+    </article>`;
+  }).join("") || `<div class="q-empty">No attempts yet. Take your first test.</div>`}</div>
+  </section>`;
+}
 function qResult() {
   const a = qui.result;
   let items = a.items || [];
@@ -499,15 +601,12 @@ function qResult() {
   const delta = prevPct == null ? null : sc.pct - prevPct;
   const newOpen = a.newOpen || 0;
   const fightIds = items.filter((it) => it.pick != null && it.pick !== it.ans).map((it) => it.id);
-  const fmtMarks = (m) => {
-    if (m == null) return "—";
-    const v = Math.round(m * 100) / 100;
-    return Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
-  };
+  const ord = qbAttemptOrdinal(a);
+  const atLine = ord.total > 1 ? ` · Attempt ${ord.index} of ${ord.total}` : "";
   return `
   <div class="sec-head">
     <h2>The <em>result</em></h2>
-    <p class="lede">${new Date(a.date).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })} · ${a.mode === "practice" ? "Practice" : "Exam"} · ${qFmt(secs)}</p>
+    <p class="lede">${new Date(a.date).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })} · ${a.mode === "practice" ? "Practice" : "Exam"} · ${qFmt(secs)}${atLine}</p>
   </div>
   ${prevPct == null ? "" : `<p class="meta" style="margin:-10px 0 18px">Previous attempt ${prevPct}%, now ${sc.pct}%${delta === 0 ? "" : delta > 0 ? ` (+${delta})` : ` (${delta})`}</p>`}
   ${newOpen ? `<div class="q-flash" style="margin:-10px 0 24px">+${newOpen} new mistake${newOpen === 1 ? "" : "s"} added to the Arena</div>` : ""}
@@ -525,6 +624,8 @@ function qResult() {
   <div class="q-bts">${bars}</div>
   <div class="q-foot left">
     <button class="btn" data-q="retry" ${redo ? "" : "disabled"}>Retry ${redo ? qPlural(redo, "missed question") : "wrong only"}</button>
+    <button class="btn ghost" data-q="retake:${esc(a.id)}:all">Retake full paper</button>
+    <button class="btn ghost" data-q="retake:${esc(a.id)}:wrong">Retake wrong + skipped</button>
     <button class="btn ghost" data-q="back2list">Back to list</button>
     ${newOpen ? `<button class="btn ghost" type="button" data-view="arena">Go to Mistake Arena (${qbOpenCount()} open)</button>` : ""}
     ${fightIds.length ? `<button class="btn" type="button" data-q="fightattempt">Fight these now</button>` : ""}
@@ -800,6 +901,7 @@ document.addEventListener("click", (e) => {
   qui.flash = ""; qui.flashBad = false;
   const parts = t.dataset.q.split(":"), a = parts[0], before = qui.screen, im = qui.imp;
   switch (a) {
+    case "etab": qui.etab = parts[1] === "progress" ? "progress" : "library"; break;
     case "subj": qui.subj = parts[1]; qui.nodeId = null; qui.qpage = 0; break;
     case "node": {
       const tp = parts[1] ? qbTopic(parts[1]) : null;
@@ -1183,6 +1285,78 @@ document.addEventListener("click", (e) => {
       const att = qb.attempts.find((x) => x.id === parts[1]);
       if (!att) break;
       qui.result = att; qui.rf = "all"; qui.screen = "result";
+      break;
+    }
+    case "retake": {
+      const att = qb.attempts.find((x) => x.id === parts[1]);
+      if (!att) break;
+      const mode = parts[2] === "wrong" ? "wrong" : "all";
+      const misses = new Set((att.items || []).filter((it) => it.pick == null || it.pick !== it.ans).map((it) => it.id));
+      const ids = (att.items || []).map((it) => it.id).filter((id) => mode === "all" || misses.has(id));
+      const s = qbBuildSession({
+        topicIds: att.topicIds || [],
+        onlyIds: ids,
+        count: 0,
+        shuffleQ: false,
+        shuffleO: false,
+        mins: 0,
+        mode: att.mode || "exam",
+      });
+      if (!s) { qFlash("Those questions no longer exist in the bank.", true); break; }
+      s.neg = typeof att.neg === "number" ? att.neg : 0;
+      s.retakeOf = att.retakeOf || att.id;
+      if (qb.active && !confirm("Replace the exam that is in progress?")) return;
+      qb.active = s; qbSave(true); qEnsureTick(); qui.screen = "run";
+      break;
+    }
+    case "sugtopic": {
+      const tp = qbTopic(parts[1]); if (!tp) break;
+      if (qb.active && !confirm("Replace the exam that is in progress?")) return;
+      const s = qbBuildSession({
+        topicIds: [tp.id],
+        count: Math.min(20, qbQuestionsOf(tp.id).length),
+        shuffleQ: true,
+        shuffleO: true,
+        mins: 0,
+        mode: "practice",
+      });
+      if (!s) { qFlash("No questions in this topic.", true); break; }
+      qb.active = s; qbSave(true); qEnsureTick(); qui.screen = "run";
+      break;
+    }
+    case "sugopen": {
+      const open = qbMistakes("open").slice(0, 10).map((m) => m.q.id);
+      const s = qbBuildSession({
+        topicIds: [],
+        onlyIds: open,
+        count: 0,
+        shuffleQ: true,
+        shuffleO: true,
+        mins: 0,
+        mode: "practice",
+      });
+      if (!s) { qFlash("No open mistakes right now.", true); break; }
+      if (qb.active && !confirm("Replace the exam that is in progress?")) return;
+      qb.active = s; qbSave(true); qEnsureTick(); qui.screen = "run";
+      break;
+    }
+    case "sugretake": {
+      const latest = qb.attempts[0];
+      if (!latest) break;
+      const s = qbBuildSession({
+        topicIds: latest.topicIds || [],
+        onlyIds: (latest.items || []).map((it) => it.id),
+        count: 0,
+        shuffleQ: false,
+        shuffleO: false,
+        mins: 0,
+        mode: latest.mode || "exam",
+      });
+      if (!s) { qFlash("That paper is no longer available.", true); break; }
+      s.neg = typeof latest.neg === "number" ? latest.neg : 0;
+      s.retakeOf = latest.retakeOf || latest.id;
+      if (qb.active && !confirm("Replace the exam that is in progress?")) return;
+      qb.active = s; qbSave(true); qEnsureTick(); qui.screen = "run";
       break;
     }
     case "retry": {

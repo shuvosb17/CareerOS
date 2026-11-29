@@ -367,6 +367,14 @@ function renderToday() {
         <p class="meta" style="margin-top:10px">${qb.questions.length ? `${qb.questions.length} question${qb.questions.length === 1 ? "" : "s"} in ${qb.topics.length} subtopic${qb.topics.length === 1 ? "" : "s"}. ${qb.active ? "An exam is in progress." : "Practise what you studied today."}` : "No questions yet. Paste a few to start practising."}</p>
         <button class="btn sm" type="button" data-view="exam" style="margin-top:12px">${qb.active ? "Resume exam" : "Open Exam"}</button>
         ${qbOpenCount() ? `<p class="meta" style="margin-top:16px"><b>${qbOpenCount()}</b> open mistake${qbOpenCount() === 1 ? "" : "s"} waiting.</p><button class="btn sm ghost" type="button" data-view="arena" style="margin-top:8px">Mistake Arena</button>` : ""}
+        ${(() => {
+    const s = qbSuggestions ? qbSuggestions() : null;
+    const top = s && s.list && s.list[0] ? s.list[0] : null;
+    return top ? `<div style="margin-top:16px;padding:10px 12px;border:1px dashed var(--ink-3)">
+          <div class="eyebrow">Focus today</div>
+          <p class="meta" style="margin-top:4px"><b>${esc(top.title)}</b><br>${esc(top.reason)}</p>
+        </div>` : "";
+  })()}
       </div>
     </aside>
   </div>

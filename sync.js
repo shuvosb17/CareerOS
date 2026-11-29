@@ -738,7 +738,7 @@
 
   Sync.queueAttempts = function () {
     if (!configured() || !Sync.user) return;
-    enqueue({ type: "attempts", rows: (qb.attempts || []).slice(0, 15), ts: Date.now() });
+    enqueue({ type: "attempts", rows: (qb.attempts || []).slice(0, typeof QB_ATTEMPT_LIMIT === "number" ? QB_ATTEMPT_LIMIT : 15), ts: Date.now() });
   };
 
   Sync.syncNow = async function (opts) {

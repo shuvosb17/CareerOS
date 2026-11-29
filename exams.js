@@ -5,7 +5,7 @@
 const QB_KEY = "bcs-qbank";
 const QB_LETTERS = "ABCDE";
 const QB_BN = "কখগঘঙ";
-const QB_ATTEMPT_LIMIT = 15;
+const QB_ATTEMPT_LIMIT = 120;
 
 /* Job Solution > Math as a tree of question scopes. official = count from the source screenshots.
    A node's scope is every question attached to it or to any node below it. */
@@ -858,7 +858,8 @@ function qbFinish(s) {
     topicIds: s.topicIds,
     startedAt: s.startedAt,
     endAt: s.endAt,
-    neg: 0,
+    neg: s.neg || 0,
+    retakeOf: s.retakeOf || null,
   });
   qb.active = null;
   return att;
@@ -929,6 +930,7 @@ function qbRecordAttempt(o) {
     date: now,
     mode,
     topicIds,
+    retakeOf: o.retakeOf || null,
     total: sc.total,
     correct: sc.correct,
     wrong: sc.wrong,
@@ -985,6 +987,112 @@ function qbMarkMistake(qid) {
   qbSave(true);
   if (window.Sync && typeof Sync.queueStats === "function") Sync.queueStats([qid]);
   return true;
+}
+
+function qbAttemptRootId(a) {
+  if (!a) return null;
+  return a.retakeOf || a.id || null;
+}
+
+function qbAttemptChain(a) {
+  const root = qbAttemptRootId(a);
+  if (!root) return [];
+  const chain = qb.attempts
+    .filter((x) => qbAttemptRootId(x) === root)
+    .slice()
+    .sort((x, y) => (x.date || 0) - (y.date || 0));
+  return chain;
+}
+
+function qbAttemptOrdinal(a) {
+  const chain = qbAttemptChain(a);
+  const idx = chain.findIndex((x) => x.id === a.id);
+  return { index: idx >= 0 ? idx + 1 : 1, total: chain.length || 1, rootId: qbAttemptRootId(a) };
+}
+
+function qbSuggestions() {
+  const out = [];
+  const at = (qb.attempts || []).slice(0, 40);
+  const weakRows = qbWeakness()
+    .flatMap((s) => (s.topics || []).map((t) => ({ subject: s.id, ...t })))
+    .filter((t) => t.attempted >= 5 && t.acc != null)
+    .sort((a, b) => a.acc - b.acc);
+  if (weakRows.length) {
+    const w = weakRows[0];
+    out.push({
+      type: "weak-topic",
+      score: 100 - (w.acc || 0),
+      title: `Strengthen ${w.name}`,
+      reason: `${w.acc}% accuracy with ${w.open} open mistake${w.open === 1 ? "" : "s"}.`,
+      action: { kind: "topic-practice", topicId: w.id },
+    });
+  }
+
+  const open = qbMistakes("open").slice().sort((a, b) => (b.st.wrong - a.st.wrong) || (a.lastWrong - b.lastWrong));
+  if (open.length) {
+    const ids = open.slice(0, 10).map((m) => m.q.id);
+    out.push({
+      type: "stuck-mistakes",
+      score: 88,
+      title: "Drill your open mistakes",
+      reason: `${open.length} open mistakes; top ones were repeated multiple times.`,
+      action: { kind: "drill-open", ids },
+    });
+  }
+
+  if (at.length >= 3) {
+    const recent = at.slice(0, 3).map((a) => (a.total ? Math.round((100 * a.correct) / a.total) : 0)).reverse();
+    const delta = recent[recent.length - 1] - recent[0];
+    if (delta <= 0) {
+      out.push({
+        type: "stagnant",
+        score: 76,
+        title: "Retake one recent paper today",
+        reason: `Last 3 attempts changed by ${delta} point${Math.abs(delta) === 1 ? "" : "s"}.`,
+        action: { kind: "retake-latest" },
+      });
+    }
+  }
+
+  const skipStats = at.slice(0, 8).reduce((acc, a) => {
+    acc.total += a.total || 0;
+    acc.skipped += a.skipped || 0;
+    return acc;
+  }, { total: 0, skipped: 0 });
+  if (skipStats.total) {
+    const skipPct = Math.round((100 * skipStats.skipped) / skipStats.total);
+    if (skipPct >= 20) {
+      out.push({
+        type: "skips",
+        score: 64,
+        title: "Reduce skipped questions",
+        reason: `${skipPct}% skipped across recent tests. Train timed sets of 20.`,
+        action: { kind: "retake-latest" },
+      });
+    }
+  }
+
+  const attemptedTopicIds = new Set();
+  at.forEach((a) => (a.topicIds || []).forEach((id) => attemptedTopicIds.add(id)));
+  const untouched = qb.topics.filter((t) => qbOwnQuestionsOf(t.id).length > 0 && !attemptedTopicIds.has(t.id));
+  if (untouched.length) {
+    out.push({
+      type: "untouched",
+      score: 58,
+      title: `Start ${untouched[0].name}`,
+      reason: `${untouched.length} topic${untouched.length === 1 ? "" : "s"} with questions have no attempts yet.`,
+      action: { kind: "topic-practice", topicId: untouched[0].id },
+    });
+  }
+
+  const timeSplit = {
+    weak: out.some((x) => x.type === "weak-topic") ? 50 : 35,
+    mistakes: out.some((x) => x.type === "stuck-mistakes") ? 30 : 25,
+    newTopics: out.some((x) => x.type === "untouched") ? 20 : 40,
+  };
+
+  out.sort((a, b) => b.score - a.score);
+  return { list: out.slice(0, 5), timeSplit };
 }
 
 /* ---------- browse (All Questions) state ---------- */
