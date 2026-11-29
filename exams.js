@@ -68,6 +68,7 @@ function qbDefault() {
     attempts: [],
     stats: {},
     active: null,
+    browse: null,
   };
 }
 
@@ -759,6 +760,7 @@ function qbMistakes(filter) {
       q, st, open, topic: t, subjectId: t ? t.subjectId : "",
       streak: Math.min(QB_MASTER_STREAK, qbStreak(st)),
       picks: Object.keys(st.picks || {}).map((k) => ({ text: k, n: st.picks[k] })).sort((a, b) => b.n - a.n),
+      addedByMe: !!st.addedByMe,
       lastWrong: st.lastWrong || 0, firstWrong: st.firstWrong || 0,
     });
   });
@@ -834,7 +836,8 @@ function qbBuildSession(o) {
     shuffleQ: !!o.shuffleQ, shuffleO: !!o.shuffleO,
   };
 }
-function qbScore(items) {
+function qbScore(items, neg = 0) {
+  neg = +neg || 0;
   let correct = 0, wrong = 0, skipped = 0;
   const byTopic = {};
   items.forEach((it) => {
@@ -845,45 +848,182 @@ function qbScore(items) {
     else wrong++;
   });
   const total = items.length;
-  return { total, correct, wrong, skipped, byTopic, pct: total ? Math.round((100 * correct) / total) : 0 };
+  const marks = Math.max(0, correct - wrong * neg);
+  return { total, correct, wrong, skipped, byTopic, pct: total ? Math.round((100 * correct) / total) : 0, marks, neg };
 }
 function qbFinish(s) {
-  const sc = qbScore(s.items);
+  const att = qbRecordAttempt({
+    items: s.items,
+    mode: s.mode,
+    topicIds: s.topicIds,
+    startedAt: s.startedAt,
+    endAt: s.endAt,
+    neg: 0,
+  });
+  qb.active = null;
+  return att;
+}
+
+function qbRecordAttempt(o) {
+  const items = o.items || [];
+  const topicIds = (o.topicIds || []).slice();
+  const startedAt = o.startedAt || Date.now();
+  const endAt = o.endAt || null;
+  const mode = o.mode || "exam";
+  const neg = +o.neg || 0;
   const now = Date.now();
-  const end = s.endAt ? Math.min(now, s.endAt) : now;
-  s.items.forEach((it) => {
+  const end = endAt ? Math.min(now, endAt) : now;
+
+  const ids = items.map((it) => it.id).filter(Boolean);
+  const openBefore = new Set(ids.filter((id) => qbIsOpen(qb.stats[id])));
+
+  const sc = qbScore(items, neg);
+
+  // Update per-question stats from pick correctness (peeked/skipped are pick=null).
+  items.forEach((it) => {
     const st = qb.stats[it.id] || (qb.stats[it.id] = { seen: 0, right: 0, wrong: 0, last: "" });
     st.seen++;
     if (it.pick == null) return;
     if (it.pick === it.ans) {
-      st.right++; st.last = "r";
+      st.right++;
+      st.last = "r";
+      st.addedByMe = false;
       if (st.wrong > 0 && !st.mastered) {
         st.streak = (st.streak == null ? 1 : st.streak) + 1;
         if (st.streak >= QB_MASTER_STREAK) st.mastered = true;
       }
     } else {
-      st.wrong++; st.last = "w"; st.streak = 0; st.mastered = false; st.lastWrong = now;
+      st.wrong++;
+      st.last = "w";
+      st.streak = 0;
+      st.mastered = false;
+      st.lastWrong = now;
+      st.addedByMe = false;
       if (!st.firstWrong) st.firstWrong = now;
-      const txt = it.opts[it.pick];
+      const txt = it.opts && it.opts.length ? it.opts[it.pick] : "";
       st.picks = st.picks || {};
-      st.picks[txt] = (st.picks[txt] || 0) + 1;
+      if (txt) st.picks[txt] = (st.picks[txt] || 0) + 1;
     }
   });
+
+  const newOpenIds = ids.filter((id) => qbIsOpen(qb.stats[id]) && !openBefore.has(id));
+
+  // Compact storage for big tests: keep only what's needed to score + hydrate from the bank when reviewing.
+  const compact = items.length > 60;
+  const attItems = compact
+    ? items.map((it) => ({ id: it.id, topicId: it.topicId, pick: it.pick, ans: it.ans, flag: it.flag, peeked: !!it.peeked }))
+    : items.map((it) => ({
+      id: it.id,
+      topicId: it.topicId,
+      q: it.q,
+      opts: it.opts,
+      ans: it.ans,
+      exp: it.exp,
+      pick: it.pick,
+      flag: it.flag,
+      peeked: !!it.peeked,
+    }));
+
   const att = {
-    id: qbId("a"), date: now, mode: s.mode, topicIds: s.topicIds.slice(),
-    total: sc.total, correct: sc.correct, wrong: sc.wrong, skipped: sc.skipped,
-    secs: Math.max(0, Math.round((end - s.startedAt) / 1000)),
-    items: s.items.map((it) => ({ id: it.id, topicId: it.topicId, q: it.q, opts: it.opts, ans: it.ans, exp: it.exp, pick: it.pick, flag: it.flag })),
+    id: qbId("a"),
+    date: now,
+    mode,
+    topicIds,
+    total: sc.total,
+    correct: sc.correct,
+    wrong: sc.wrong,
+    skipped: sc.skipped,
+    secs: Math.max(0, Math.round((end - startedAt) / 1000)),
+    neg,
+    marks: sc.marks,
+    compact,
+    newOpen: newOpenIds.length,
+    newOpenIds,
+    items: attItems,
   };
+
   qb.attempts.unshift(att);
   qb.attempts = qb.attempts.slice(0, QB_ATTEMPT_LIMIT);
-  qb.active = null;
+
   qbSave(true);
   if (window.Sync) {
-    if (typeof Sync.queueStats === "function") Sync.queueStats(s.items.map((it) => it.id));
+    if (typeof Sync.queueStats === "function") Sync.queueStats(ids);
     if (typeof Sync.queueAttempts === "function") Sync.queueAttempts();
   }
   return att;
+}
+
+function qbPrevAttempt(topicIds, beforeId) {
+  const ids = (topicIds || []).slice();
+  const idsSet = new Set(ids);
+  const setEq = (aIds) => {
+    const a = (aIds || []).slice();
+    if (a.length !== ids.length) return false;
+    for (const x of a) if (!idsSet.has(x)) return false;
+    return true;
+  };
+
+  const idx = qb.attempts.findIndex((a) => a.id === beforeId);
+  for (let i = idx + 1; i < qb.attempts.length; i++) {
+    if (setEq(qb.attempts[i].topicIds)) return qb.attempts[i];
+  }
+  return null;
+}
+
+function qbMarkMistake(qid) {
+  if (!qid) return false;
+  const st = qb.stats[qid] || (qb.stats[qid] = { seen: 0, right: 0, wrong: 0, last: "" });
+  const now = Date.now();
+  st.seen = (st.seen || 0) + 1;
+  st.wrong = (st.wrong || 0) + 1;
+  st.last = "w";
+  st.streak = 0;
+  st.mastered = false;
+  st.lastWrong = now;
+  if (!st.firstWrong) st.firstWrong = now;
+  st.addedByMe = true;
+  qbSave(true);
+  if (window.Sync && typeof Sync.queueStats === "function") Sync.queueStats([qid]);
+  return true;
+}
+
+/* ---------- browse (All Questions) state ---------- */
+function qbBrowseEnsure(nodeId) {
+  if (!nodeId) return;
+  if (qb.browse && qb.browse.nodeId === nodeId) return;
+  qb.browse = {
+    nodeId,
+    picks: {},
+    flags: {},
+    peeked: {},
+    startedAt: Date.now(),
+    neg: 0,
+  };
+  qbSave(true);
+}
+
+function qbBrowseClear() {
+  qb.browse = null;
+  qbSave(true);
+}
+
+function qbBuildBrowseItems(topicId) {
+  if (!topicId) return null;
+  const b = qb.browse && qb.browse.nodeId === topicId ? qb.browse : null;
+  const picks = (b && b.picks) || {};
+  const flags = (b && b.flags) || {};
+  const peeked = (b && b.peeked) || {};
+  return qbQuestionsOf(topicId).map((q) => ({
+    id: q.id,
+    topicId: q.topicId,
+    q: q.q,
+    opts: q.opts,
+    ans: q.ans,
+    exp: q.exp || "",
+    pick: typeof picks[q.id] === "number" ? picks[q.id] : null,
+    flag: !!flags[q.id],
+    peeked: !!peeked[q.id],
+  }));
 }
 
 /* ---------- backup ---------- */

@@ -97,7 +97,16 @@ function qNodeCard(t) {
 }
 function qNodeQuestions(t, col) {
   /* reset reveal state if topic changed */
-  if (qnqSt.nodeId !== t.id) { qnqSt.nodeId = t.id; qnqSt.revealed.clear(); qnqSt.explained.clear(); qnqSt.picks = {}; qnqSt.submitted = false; }
+  if (qnqSt.nodeId !== t.id) {
+    qnqSt.nodeId = t.id;
+    qnqSt.revealed.clear();
+    qnqSt.explained.clear();
+    qbBrowseEnsure(t.id);
+    qnqSt.picks = (qb.browse && qb.browse.picks) ? qb.browse.picks : {};
+    qnqSt.submitted = false;
+  }
+  // If we landed here via reload, make sure local pointers refer to persisted browse state.
+  if (qnqSt.picks !== (qb.browse && qb.browse.picks)) qnqSt.picks = (qb.browse && qb.browse.picks) ? qb.browse.picks : {};
 
   const list = qbQuestionsOf(t.id), pages = Math.max(1, Math.ceil(list.length / Q_PAGE));
   qui.qpage = Math.min(Math.max(0, qui.qpage || 0), pages - 1);
@@ -107,6 +116,7 @@ function qNodeQuestions(t, col) {
 
   const rows = shown.map((q, i) => {
     const own = qbTopic(q.topicId), st = qb.stats[q.id];
+    const flagged = qb.browse && qb.browse.flags && qb.browse.flags[q.id];
     const revealed = sub || qnqSt.revealed.has(q.id);
     const expShown = sub || qnqSt.explained.has(q.id);
     const picked = qnqSt.picks[q.id]; /* index of user-selected option, or undefined */
@@ -126,13 +136,14 @@ function qNodeQuestions(t, col) {
       ? `<button class="q-explain-btn ${expShown ? "active" : ""}" data-q="qnq-explain:${esc(q.id)}">${expShown ? "Hide Explanation" : "Explanation"}</button>`
       : "";
     const expPara = q.exp && expShown ? `<p class="ex">${esc(q.exp)}</p>` : "";
+    const flagBtn = `<button class="q-flag-btn ${flagged ? "on" : ""}" data-q="qnq-flag:${esc(q.id)}">${flagged ? "Unflag" : "Flag"}</button>`;
     return `<article class="q-mrow${sub ? " qnq-submitted" : ""}" data-qid="${esc(q.id)}">
       <div class="no">${qPad2(from + i + 1)}</div>
       <div class="body">
         <p class="qt">${esc(q.q)}</p>
         <ol class="q-ro">${opts}</ol>
         ${expPara}
-        <div class="q-row-btns">${revBtn}${expBtn}</div>
+        <div class="q-row-btns">${revBtn}${flagBtn}${expBtn}</div>
         <span class="q-tmeta">${deeper && own ? `${esc(own.name)} · ` : ""}${st && st.seen ? `Seen ${st.seen}× · ${st.right || 0} right, ${st.wrong || 0} wrong` : "Not attempted yet"}</span>
       </div>
     </article>`;
@@ -144,25 +155,40 @@ function qNodeQuestions(t, col) {
     <button class="btn sm ghost" data-q="qpage:${qui.qpage + 1}" ${qui.qpage < pages - 1 ? "" : "disabled"}>Next</button>
   </div>` : "";
 
-  /* score banner (shown after submit) */
-  let scoreBanner = "";
-  if (sub) {
-    const total = list.length;
-    const selfRevealed = qnqSt.revealed.size;
-    scoreBanner = `<div class="qnq-score">
-      <div class="qnq-score-inner">
-        <span class="qnq-score-label">Quiz Complete</span>
-        <span class="qnq-score-num">${total} Questions · All Answers Revealed</span>
-        <span class="qnq-score-pct">${total ? Math.round((selfRevealed / total) * 100) : 0}% self-revealed before submit</span>
+  const answeredN = list.filter((q) => typeof qnqSt.picks[q.id] === "number").length;
+  const flaggedN = qb.browse && qb.browse.flags ? list.filter((q) => !!qb.browse.flags[q.id]).length : 0;
+  const peekedN = qb.browse && qb.browse.peeked ? list.filter((q) => !!qb.browse.peeked[q.id]).length : 0;
+  const neg = qb.browse ? qb.browse.neg : 0;
+
+  let qtBar = "";
+  if (!sub && list.length) {
+    const nextIdx = list.findIndex((q) => typeof qnqSt.picks[q.id] !== "number");
+    const nextQ = nextIdx >= 0 ? list[nextIdx] : null;
+    const nextPage = nextQ ? Math.floor(nextIdx / Q_PAGE) : 0;
+    qtBar = `
+    <div class="qt-bar" role="region" aria-label="Test controls">
+      <div class="qt-bar-left">
+        <span class="qt-stat"><b>${answeredN}</b><small>/ ${list.length}</small> answered</span>
+        <span class="qt-stat"><b>${flaggedN}</b><small> flagged</small></span>
+        <span class="qt-stat"><b>${peekedN}</b><small> peeked</small></span>
+      </div>
+      <div class="qt-bar-mid">
+        <button class="btn sm ghost" data-q="qnq-jump:${nextQ ? esc(nextQ.id) : ""}:${nextPage}" ${nextQ ? "" : "disabled"}>Next unanswered</button>
+        <div class="qt-neg">
+          <span class="eyebrow">Neg</span>
+          <button class="btn sm ghost ${neg === 0 ? "on" : ""}" data-q="qnq-neg:0">Off</button>
+          <button class="btn sm ghost ${neg === 0.25 ? "on" : ""}" data-q="qnq-neg:0.25">0.25</button>
+          <button class="btn sm ghost ${neg === 0.5 ? "on" : ""}" data-q="qnq-neg:0.5">0.5</button>
+        </div>
+      </div>
+      <div class="qt-bar-right">
+        <button class="btn sm ghost" data-q="qnq-clear">Clear</button>
+        <button class="btn sm" data-q="qnq-submit">Submit</button>
       </div>
     </div>`;
   }
 
-  const submitBtn = !sub && list.length
-    ? `<div class="qnq-submit-row"><button class="btn" data-q="qnq-submit">Submit &amp; Reveal All</button></div>`
-    : "";
-
-  return `${scoreBanner}${pager}<div class="q-mlist" style="--c:${col.c}">${list.length ? rows : `<div class="q-empty">No questions in ${esc(t.name)} yet. Press Add questions to paste some.</div>`}</div>${pager}${submitBtn}`;
+  return `${qtBar}${pager}<div class="q-mlist" style="--c:${col.c}">${list.length ? rows : `<div class="q-empty">No questions in ${esc(t.name)} yet. Press Add questions to paste some.</div>`}</div>${pager}`;
 }
 function qTreeLibrary(subj, col) {
   if (qui.nodeId && !qbTopic(qui.nodeId)) qui.nodeId = null;
@@ -176,13 +202,19 @@ function qTreeLibrary(subj, col) {
   let head = "";
   if (node) {
     const s = qNodeStats(node), id = esc(node.id);
+    const scopeQids = new Set(qbScopeQuestions(node.id).map((q) => q.id));
+    const openCount = qbMistakes("open").filter((m) => scopeQids.has(m.q.id)).length;
+    const scopeAttempts = qb.attempts.filter((a) => Array.isArray(a.topicIds) && a.topicIds.length === 1 && a.topicIds[0] === node.id);
+    const lastPct = scopeAttempts.length && scopeAttempts[0].total ? Math.round((100 * scopeAttempts[0].correct) / scopeAttempts[0].total) : null;
+    const bestPct = scopeAttempts.length ? Math.max(...scopeAttempts.map((a) => (a.total ? Math.round((100 * a.correct) / a.total) : 0))) : null;
     head = `<div class="q-subhead" style="--c:${col.c}">
       <div><h3>${esc(node.name)}</h3>
-        <span class="eyebrow">${qPlural(s.n, "question")} ${qCountTag(node, s.n)} · ${qPlural(s.kids.length, "subtopic")} · ${qPct(s.pct)} answered</span>
+        <span class="eyebrow">${qPlural(s.n, "question")} ${qCountTag(node, s.n)} · ${qPlural(s.kids.length, "subtopic")} · ${qPct(s.pct)} answered${lastPct != null ? ` · Last ${lastPct}%` : ""}${bestPct != null ? ` · Best ${bestPct}%` : ""}</span>
         <div class="q-pbar wide"><i style="width:${Math.min(100, s.pct)}%"></i></div></div>
       <div class="q-subacts">
         <button class="btn sm ghost" data-q="rand:${id}" ${s.n ? "" : "disabled"}>Random Quiz</button>
         <button class="btn sm ghost" data-q="setnode:${id}" ${s.n ? "" : "disabled"}>Set up exam</button>
+        <button class="btn sm ghost" data-q="fightopenscope:${id}" ${openCount ? "" : "disabled"}>Fight ${openCount ? openCount : ""} open</button>
         <button class="q-link" data-q="add:${id}">Add questions</button>
         <button class="q-link" data-q="rename:${id}">Rename</button>
         <button class="q-link" data-q="deltopic:${id}">Delete</button>
@@ -411,48 +443,91 @@ function qSubmit() {
 
 /* ---------- RESULT ---------- */
 function qReviewItem(it, i) {
-  const status = it.pick == null ? "skip" : it.pick === it.ans ? "right" : "wrong";
-  const label = status === "right" ? "Correct" : status === "wrong" ? "Wrong" : "Skipped";
+  const isPeeked = it.pick == null && !!it.peeked;
+  const status = it.pick == null ? (isPeeked ? "peeked" : "skip") : it.pick === it.ans ? "right" : "wrong";
+  const label = status === "right" ? "Correct" : status === "wrong" ? "Wrong" : status === "peeked" ? "Peeked" : "Skipped";
+  const st = qb.stats[it.id];
+  const open = qbIsOpen(st);
+  const addMistake = !open && (it.pick == null || isPeeked || it.pick === it.ans);
   return `<article class="q-rv ${status}">
     <header><span class="no">${qPad2(i + 1)}</span><span class="q-st ${status}">${label}</span>${it.flag ? `<span class="q-st flg">Flagged</span>` : ""}<span class="tp">${esc(qTopicName(it.topicId))}</span></header>
     <p class="qt">${esc(it.q)}</p>
     <ol class="q-ro">${it.opts.map((o, j) => {
-      const tag = j === it.ans && j === it.pick ? "Correct, your answer" : j === it.ans ? "Correct" : j === it.pick ? "Your answer" : "";
+      const tag = j === it.ans && j === it.pick ? "Correct, your answer" : j === it.ans ? (isPeeked ? "Correct (peeked)" : "Correct") : j === it.pick ? "Your answer" : "";
       return `<li class="${j === it.ans ? "ok" : ""} ${j === it.pick && j !== it.ans ? "bad" : ""}"><span class="k">${qL(j)}</span><span class="t">${esc(o)}</span><em>${tag}</em></li>`;
     }).join("")}</ol>
     ${it.exp ? `<div class="q-exp"><span class="eyebrow">Explanation</span><p>${esc(it.exp)}</p></div>` : ""}
+    ${addMistake ? `<div class="q-rv-add"><button class="btn sm ghost" type="button" data-q="addmistake:${it.id}">Add to Mistake Arena</button></div>` : ""}
   </article>`;
 }
 function qResult() {
-  const a = qui.result, sc = qbScore(a.items);
-  const redo = a.items.filter((x) => x.pick !== x.ans).length;
+  const a = qui.result;
+  let items = a.items || [];
+  // Compact attempts store only pick/ans; hydrate q text + options for review.
+  if (a.compact) {
+    const qMap = new Map(qb.questions.map((q) => [q.id, q]));
+    items = items.map((it) => {
+      const q = qMap.get(it.id);
+      if (!q) return it;
+      return { ...it, q: q.q, opts: q.opts, exp: q.exp || "" };
+    });
+  }
+  items = items.map((it) => ({ ...it, peeked: !!it.peeked }));
+  const neg = typeof a.neg === "number" ? a.neg : 0;
+  const sc = qbScore(items, neg);
+  const redo = items.filter((x) => x.pick !== x.ans).length;
   const f = qui.rf;
-  const list = a.items.map((it, i) => ({ it, i })).filter(({ it }) =>
-    f === "wrong" ? it.pick != null && it.pick !== it.ans : f === "skip" ? it.pick == null : f === "flag" ? it.flag : true);
+  const list = items.map((it, i) => ({ it, i })).filter(({ it }) =>
+    f === "wrong" ? it.pick != null && it.pick !== it.ans
+      : f === "peeked" ? !!it.peeked
+        : f === "skip" ? it.pick == null && !it.peeked
+          : f === "flag" ? it.flag
+            : true);
   const bars = Object.keys(sc.byTopic).map((tid) => {
     const b = sc.byTopic[tid];
     return `<div class="q-bt"><span class="nm">${esc(qTopicName(tid))}</span><span class="bar"><i style="width:${b.total ? (100 * b.correct) / b.total : 0}%"></i></span><span class="v">${b.correct}/${b.total}</span></div>`;
   }).join("");
-  const seg = [["all", "All"], ["wrong", "Wrong"], ["skip", "Skipped"], ["flag", "Flagged"]]
+  const seg = [["all", "All"], ["wrong", "Wrong"], ["skip", "Skipped"], ["peeked", "Peeked"], ["flag", "Flagged"]]
     .map(([k, l]) => `<button data-q="rf:${k}" class="${f === k ? "on" : ""}">${l}</button>`).join("");
+
+  const peekedN = items.filter((it) => it.pick == null && !!it.peeked).length;
+  const skippedN = items.filter((it) => it.pick == null && !it.peeked).length;
+  const secs = a.secs || 0;
+  const pace = sc.total ? Math.round(secs / sc.total) : 0;
+  const prev = qbPrevAttempt(a.topicIds, a.id);
+  const prevPct = prev && prev.total ? Math.round((100 * prev.correct) / prev.total) : null;
+  const delta = prevPct == null ? null : sc.pct - prevPct;
+  const newOpen = a.newOpen || 0;
+  const fightIds = items.filter((it) => it.pick != null && it.pick !== it.ans).map((it) => it.id);
+  const fmtMarks = (m) => {
+    if (m == null) return "—";
+    const v = Math.round(m * 100) / 100;
+    return Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
+  };
   return `
   <div class="sec-head">
     <h2>The <em>result</em></h2>
-    <p class="lede">${new Date(a.date).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })} · ${a.mode === "practice" ? "Practice" : "Exam"} · ${qFmt(a.secs)}</p>
+    <p class="lede">${new Date(a.date).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })} · ${a.mode === "practice" ? "Practice" : "Exam"} · ${qFmt(secs)}</p>
   </div>
+  ${prevPct == null ? "" : `<p class="meta" style="margin:-10px 0 18px">Previous attempt ${prevPct}%, now ${sc.pct}%${delta === 0 ? "" : delta > 0 ? ` (+${delta})` : ` (${delta})`}</p>`}
+  ${newOpen ? `<div class="q-flash" style="margin:-10px 0 24px">+${newOpen} new mistake${newOpen === 1 ? "" : "s"} added to the Arena</div>` : ""}
   <div class="q-resulthead">
     <div class="q-score">${sc.correct}<small>/ ${sc.total}</small></div>
     <dl class="dl">
-      <div class="row"><dt class="eyebrow">Score</dt><dd>${sc.pct}<small>%</small></dd></div>
+      <div class="row"><dt class="eyebrow">Percent</dt><dd>${sc.pct}<small>%</small></dd></div>
+      <div class="row"><dt class="eyebrow">Marks</dt><dd>${fmtMarks(sc.marks)}${sc.neg ? `<small> −${sc.neg}/wrong</small>` : "<small> (no penalty)</small>"}</dd></div>
       <div class="row"><dt class="eyebrow">Wrong</dt><dd>${sc.wrong}</dd></div>
-      <div class="row"><dt class="eyebrow">Skipped</dt><dd>${sc.skipped}</dd></div>
+      <div class="row"><dt class="eyebrow">Skipped</dt><dd>${skippedN}</dd></div>
+      <div class="row"><dt class="eyebrow">Peeked</dt><dd>${peekedN}</dd></div>
+      <div class="row"><dt class="eyebrow">Pace</dt><dd>${pace}<small>s/q</small></dd></div>
     </dl>
   </div>
   <div class="q-bts">${bars}</div>
   <div class="q-foot left">
     <button class="btn" data-q="retry" ${redo ? "" : "disabled"}>Retry ${redo ? qPlural(redo, "missed question") : "wrong only"}</button>
-    <button class="btn ghost" data-q="newexam">Back to library</button>
-    ${sc.wrong ? `<button class="btn ghost" type="button" data-view="arena">See Mistake Arena (${qbOpenCount()} open)</button>` : ""}
+    <button class="btn ghost" data-q="back2list">Back to list</button>
+    ${newOpen ? `<button class="btn ghost" type="button" data-view="arena">Go to Mistake Arena (${qbOpenCount()} open)</button>` : ""}
+    ${fightIds.length ? `<button class="btn" type="button" data-q="fightattempt">Fight these now</button>` : ""}
   </div>
   <div class="toolbar" style="margin-top:36px"><div class="seg">${seg}</div></div>
   <div class="q-reviews">${list.length ? list.map(({ it, i }) => qReviewItem(it, i)).join("") : `<div class="q-empty">Nothing in this filter.</div>`}</div>`;
@@ -740,9 +815,17 @@ document.addEventListener("click", (e) => {
       /* user clicks an option — toggle selection, no reveal yet */
       const qid = parts[1], j = parseInt(parts[2], 10);
       if (!qid || isNaN(j)) break;
-      /* don't allow pick changes after answer revealed or after submit */
-      if (qnqSt.submitted || qnqSt.revealed.has(qid)) return;
-      qnqSt.picks[qid] = qnqSt.picks[qid] === j ? undefined : j;
+      /* don't allow pick changes after submit */
+      if (qnqSt.submitted) return;
+      const pickedNext = qnqSt.picks[qid] === j ? undefined : j;
+      qnqSt.picks[qid] = pickedNext;
+
+      // If the user answers (pick set), it is no longer "peeked".
+      if (qb.browse && qb.browse.peeked) {
+        if (typeof pickedNext === "number") delete qb.browse.peeked[qid];
+        else if (qnqSt.revealed.has(qid)) qb.browse.peeked[qid] = true;
+        qbSave(true);
+      }
       const art = document.querySelector(`[data-qid="${CSS.escape(qid)}"]`);
       if (art) {
         art.querySelectorAll(".q-ro li").forEach((li, idx) => {
@@ -750,6 +833,48 @@ document.addEventListener("click", (e) => {
         });
       }
       return;
+    }
+    case "qnq-flag": {
+      const qid = parts[1]; if (!qid) break;
+      if (qnqSt.submitted) return;
+      qbBrowseEnsure(qnqSt.nodeId);
+      qb.browse.flags[qid] = qb.browse.flags[qid] ? null : true;
+      qbSave(true);
+      break;
+    }
+    case "qnq-neg": {
+      const v = parseFloat(parts[1]);
+      if (!qb.browse) qbBrowseEnsure(qnqSt.nodeId);
+      if (![0, 0.25, 0.5].includes(v)) break;
+      qb.browse.neg = v;
+      qbSave(true);
+      break;
+    }
+    case "qnq-clear": {
+      if (!qb.browse) qbBrowseEnsure(qnqSt.nodeId);
+      if (!confirm("Clear all answers for this test?")) return;
+      qb.browse.picks = {};
+      qb.browse.flags = {};
+      qb.browse.peeked = {};
+      qb.browse.startedAt = Date.now();
+      qbSave(true);
+      qnqSt.picks = qb.browse.picks;
+      qnqSt.revealed.clear();
+      qnqSt.explained.clear();
+      qnqSt.submitted = false;
+      qui.qpage = 0;
+      break;
+    }
+    case "qnq-jump": {
+      const qid = parts[1] || "";
+      const page = Math.max(0, +parts[2] || 0);
+      qui.qpage = page;
+      if (!qid) break;
+      setTimeout(() => {
+        const el = document.querySelector(`[data-qid="${CSS.escape(qid)}"]`);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 60);
+      break;
     }
     case "qnq-reveal": {
       /* reveal answer for a single question — no full re-render, do it in DOM */
@@ -759,9 +884,17 @@ document.addEventListener("click", (e) => {
       if (art) {
         const q = qbQuestionsOf(qnqSt.nodeId).find((x) => x.id === qid);
         if (q) {
+          const picked = qnqSt.picks[qid];
+          const hasPick = typeof picked === "number";
+          if (qb.browse && qb.browse.peeked) {
+            if (!hasPick) qb.browse.peeked[qid] = true;
+            else delete qb.browse.peeked[qid];
+            qbSave(true);
+          }
           art.querySelectorAll(".q-ro li").forEach((li, j) => {
-            li.classList.remove("picked");
+            li.classList.remove("ok", "picked");
             if (j === q.ans) li.classList.add("ok");
+            else if (hasPick && j === picked) li.classList.add("picked");
           });
         }
         const revBtn = art.querySelector(".q-reveal-btn");
@@ -779,7 +912,13 @@ document.addEventListener("click", (e) => {
       qnqSt.revealed.delete(qid);
       const art = document.querySelector(`[data-qid="${CSS.escape(qid)}"]`);
       if (art) {
-        art.querySelectorAll(".q-ro li").forEach((li) => li.classList.remove("ok", "picked"));
+        const picked = qnqSt.picks[qid];
+        const hasPick = typeof picked === "number";
+        art.querySelectorAll(".q-ro li").forEach((li, j) => {
+          li.classList.remove("ok");
+          if (hasPick && j === picked) li.classList.add("picked");
+          else li.classList.remove("picked");
+        });
         const hideBtn = art.querySelector(".q-reveal-btn");
         if (hideBtn) {
           hideBtn.textContent = "Reveal Answer";
@@ -810,9 +949,52 @@ document.addEventListener("click", (e) => {
       return; /* skip renderExam */
     }
     case "qnq-submit": {
-      qnqSt.submitted = true;
-      /* fall through to renderExam so the full view re-renders with all answers shown */
-      break;
+      // Score the entire subtopic scope (not only the current page) and record the attempt so
+      // qb.stats + Mistake Arena get updated.
+      const topicId = qnqSt.nodeId;
+      const scope = topicId ? qbQuestionsOf(topicId) : [];
+      if (!topicId || !scope.length) break;
+
+      const b = qb.browse || null;
+      const now = Date.now();
+      const startedAt = b && b.startedAt ? b.startedAt : now;
+      const neg = b && typeof b.neg === "number" ? b.neg : 0;
+      const items = scope.map((q) => {
+        const rawPick = qnqSt.picks[q.id];
+        const pick = typeof rawPick === "number" ? rawPick : null;
+        const peeked = !!(b && b.peeked && b.peeked[q.id]);
+        const flag = !!(b && b.flags && b.flags[q.id]);
+        return {
+          id: q.id,
+          topicId: q.topicId,
+          q: q.q,
+          opts: q.opts,
+          ans: q.ans,
+          exp: q.exp || "",
+          pick,
+          flag,
+          peeked,
+        };
+      });
+
+      // Record and open result screen.
+      qui.result = qbRecordAttempt({
+        items,
+        mode: "exam",
+        topicIds: [topicId],
+        startedAt,
+        endAt: now,
+        neg,
+      });
+      qui.rf = "all";
+      qui.screen = "result";
+      qbBrowseClear();
+      qnqSt.picks = {};
+      qnqSt.revealed.clear();
+      qnqSt.explained.clear();
+      // Make sure Mistake Arena tab updates immediately too.
+      renderAll();
+      return;
     }
     case "setnode": {
       const tp = qbTopic(parts[1]); if (!tp) break;
@@ -894,6 +1076,79 @@ document.addEventListener("click", (e) => {
       qui.screen = "library";
       break;
     case "newexam": qui.screen = "library"; break;
+    case "back2list": {
+      const a = qui.result;
+      const topicId = a && Array.isArray(a.topicIds) && a.topicIds[0] ? a.topicIds[0] : null;
+      if (topicId) {
+        const tp = qbTopic(topicId);
+        if (tp) { qui.subj = tp.subjectId; qui.nodeId = tp.id; qui.ntab = "q"; qui.qpage = 0; }
+      }
+      qui.screen = "library";
+      break;
+    }
+    case "fightattempt": {
+      const a = qui.result;
+      if (!a) break;
+      const wrongIds = (a.items || []).filter((it) => it.pick != null && it.pick !== it.ans).map((it) => it.id);
+      if (!wrongIds.length) { qFlash("No wrong answers found for this attempt.", true); break; }
+      if (qb.active && !confirm("Replace the exam that is in progress?")) return;
+      const s = qbBuildSession({
+        topicIds: a.topicIds || [],
+        onlyIds: wrongIds,
+        count: 0,
+        shuffleQ: true,
+        shuffleO: true,
+        mins: 0,
+        mode: "practice",
+      });
+      if (!s) { qFlash("Those questions no longer exist in the bank.", true); break; }
+      qb.active = s;
+      qbSave(true);
+      qEnsureTick();
+      qui.screen = "run";
+      qui.rf = "all";
+      setView("exam");
+      renderAll();
+      return;
+    }
+    case "fightopenscope": {
+      const nodeId = parts[1];
+      if (!nodeId) break;
+      const scopeQids = new Set(qbScopeQuestions(nodeId).map((q) => q.id));
+      const open = qbMistakes("open").filter((m) => scopeQids.has(m.q.id));
+      if (!open.length) { qFlash("No open mistakes in this subtopic right now.", true); break; }
+      open.sort((a, b) => (b.st.wrong - a.st.wrong) || (a.lastWrong - b.lastWrong));
+      const pick = open.slice(0, 25);
+      const ids = pick.map((m) => m.q.id);
+      if (qb.active && !confirm("Replace the exam that is in progress?")) return;
+      const s = qbBuildSession({
+        topicIds: [nodeId],
+        onlyIds: ids,
+        count: 0,
+        shuffleQ: true,
+        shuffleO: true,
+        mins: 0,
+        mode: "practice",
+      });
+      if (!s) { qFlash("Those questions no longer exist in the bank.", true); break; }
+      qb.active = s;
+      qbSave(true);
+      qEnsureTick();
+      qui.screen = "run";
+      qui.rf = "all";
+      setView("exam");
+      renderAll();
+      return;
+    }
+    case "addmistake": {
+      const qid = parts[1];
+      if (!qid) break;
+      qbMarkMistake(qid);
+      qui.flash = "Added to Mistake Arena.";
+      qui.flashBad = false;
+      renderAll();
+      return;
+    }
     case "setup": {
       const n = qbScopeQuestions(qui.sel).length;
       if (!n) { qFlash("Tick a subtopic that has questions.", true); break; }
