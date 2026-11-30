@@ -4,7 +4,9 @@ BCS prep ledger with Exam bank, Mistake Arena, and Supabase sync.
 
 ## Live
 
-https://two-hundred-days.vercel.app
+https://careeros-shuvo-s-projects17.vercel.app
+
+Alias (kept): https://two-hundred-days.vercel.app
 
 ## Setup
 

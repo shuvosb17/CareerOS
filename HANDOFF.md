@@ -1,6 +1,6 @@
 # Handoff: CareerOS / “Two Hundred Days”
 
-Last updated: 27 Nov 2026 (Supabase sync)
+Last updated: 30 Nov 2026 (CareerOS rename + favicon)
 
 ## 1. Goal and status
 
@@ -13,9 +13,10 @@ Personal BCS and technical-government-job prep dashboard. It is a **live, single
 
 | | |
 |---|---|
-| **Live** | https://two-hundred-days.vercel.app |
+| **Live** | https://careeros-shuvo-s-projects17.vercel.app |
+| **Alias (kept)** | https://two-hundred-days.vercel.app (same deployment; keep for old links/localStorage) |
 | **GitHub** | https://github.com/shuvosb17/CareerOS (`main`) |
-| **Vercel project** | `two-hundred-days` |
+| **Vercel project** | `careeros` (`prj_6jy5G8pUckkkUUmc3pR8UXQW3ugZ`) |
 | **Supabase** | org CareerOS · project `nlcnxslbkddkvhxswlmr` · https://nlcnxslbkddkvhxswlmr.supabase.co |
 | **Local work copy** | `E:\Career Track\BCS Site\design\` |
 | **Deploy copy** | flat files at repo root (same names as `design/`). Sync by copying `design/*` into a clone, then commit/push. Do **not** commit `.env.local`. |
