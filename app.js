@@ -657,7 +657,6 @@ function renderTrail() {
   $("view-trail").innerHTML = `
   <div class="sec-head">
     <h2>The <em>Trail</em></h2>
-    <p class="lede">All ${TOTAL_DAYS} days on parallel lanes. Blue pen is Math, red pen is English, amber is IT, and the highlighter is where you are. Scroll sideways; click any block to open that day.</p>
   </div>
   <div>
     <div class="toolbar">
@@ -785,7 +784,7 @@ function renderLedger() {
     .filter((u) => (u.st === "complete" || u.st === "gap") && u.conf >= 1 && u.conf <= 3).sort((a, b) => a.conf - b.conf).slice(0, 6);
 
   $("view-ledger").innerHTML = `
-  <div class="sec-head"><h2>The <em>Ledger</em></h2><p class="lede">What you've actually done, in numbers. Be honest here; it's the only page that shows you where the next gain is.</p></div>
+  <div class="sec-head"><h2>The <em>Ledger</em></h2></div>
   <div class="stats">
     <div class="stat"><span class="eyebrow">Complete</span><b>${Math.round((dd / TOTAL_DAYS) * 100)}<small>%</small></b><p>${dd} of ${TOTAL_DAYS} days finished</p></div>
     <div class="stat"><span class="eyebrow">Hours</span><b>${fmtH(th)}<small>h</small></b><p>${TODAY >= 1 ? `${(th / TODAY).toFixed(1)} h a day on average` : "Starts on day 1"}</p></div>
@@ -838,7 +837,7 @@ function renderShelf() {
       </div>`; }).join("")}
   </div>`;
   $("view-shelf").innerHTML = `
-  <div class="sec-head"><h2>The <em>Shelf</em></h2><p class="lede">Resources you study from, and the full syllabus contents with day ranges and confidence.</p></div>
+  <div class="sec-head"><h2>The <em>Shelf</em></h2></div>
   <div class="toolbar"><div class="seg">
     <button data-seg="shelfTab:resources" class="${tab === "resources" ? "on" : ""}">Resources</button>
     <button data-seg="shelfTab:contents" class="${tab === "contents" ? "on" : ""}">Contents</button>
@@ -893,7 +892,7 @@ function renderIT() {
   </div>`;
 
   $("view-it").innerHTML = `
-  <div class="sec-head"><h2>The IT <em>book</em></h2><p class="lede">${IT_BOOK} (Preliminary), in the order you read it. About five pages a day sit beside Math and English until day ${LEARNING_DAYS}; the last ${FINAL_DAYS} days are model tests and past papers. Click a chapter to open its day.</p></div>
+  <div class="sec-head"><h2>The IT <em>book</em></h2></div>
   ${focus}
   <div class="g-row" style="border-top:0;padding-top:0;grid-template-columns:230px minmax(0,1fr) 110px"><div><h4>Overall</h4><div class="eyebrow">${pgDone} of ${IT_PAGES_TOTAL} study pages</div></div><div class="bars">${segBar(chap.map((c) => ({ label: `${c.short} (pp. ${c.from}–${c.to})`, len: c.pages, done: c.pages * c.frac, day: c.days[0], group: c.area })), "var(--it)")}</div><div class="g-pct">${Math.round((pgDone / IT_PAGES_TOTAL) * 100)}<small>%</small></div></div>
   <div class="it-grid">

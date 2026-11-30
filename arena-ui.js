@@ -143,7 +143,6 @@ function renderArena() {
   view.innerHTML = `
   <div class="sec-head">
     <h2>Fall<em>back</em></h2>
-    <p class="lede">Catch up unfinished work from missed days, and fight the questions you keep getting wrong until they stick.</p>
   </div>
   ${flash}
   <div class="toolbar">
