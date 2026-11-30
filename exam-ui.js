@@ -19,6 +19,8 @@ const qui = {
   screen: "library", subj: null, sel: [], nodeId: null, ntab: "sub", qpage: 0,
   setup: { count: 0, shuffleQ: true, shuffleO: false, mode: "exam", mins: 0, filter: "all" },
   etab: "library",
+  /** Progress filter: all | subjectId | job:Math | job:IT */
+  progScope: "all",
   result: null, rf: "all",
   imp: { subjectId: "", topicId: "", newTopic: "", text: "", key: "", keyOpen: false, keepDup: false, fix: {} },
   manage: { topicId: null, editing: null, from: "library" },
@@ -126,6 +128,7 @@ function qNavSnap() {
     ntab: qui.ntab,
     qpage: qui.qpage,
     etab: qui.etab,
+    progScope: qui.progScope,
     manageTopicId: qui.manage.topicId,
     manageFrom: qui.manage.from,
     bankSubj: qui.bank.subj,
@@ -141,6 +144,7 @@ function qRestoreNav(snap) {
   if (snap.ntab) qui.ntab = snap.ntab;
   if (typeof snap.qpage === "number") qui.qpage = snap.qpage;
   if (snap.etab) qui.etab = snap.etab;
+  if (snap.progScope) qui.progScope = snap.progScope;
   if ("manageTopicId" in snap) qui.manage.topicId = snap.manageTopicId;
   if (snap.manageFrom) qui.manage.from = snap.manageFrom;
   if ("bankSubj" in snap) qui.bank.subj = snap.bankSubj;
@@ -371,7 +375,12 @@ function qTreeLibrary(subj, col) {
     const s = qNodeStats(node), id = esc(node.id);
     const scopeQids = new Set(qbScopeQuestions(node.id).map((q) => q.id));
     const openCount = qbMistakes("open").filter((m) => scopeQids.has(m.q.id)).length;
-    const scopeAttempts = qb.attempts.filter((a) => Array.isArray(a.topicIds) && a.topicIds.length === 1 && a.topicIds[0] === node.id);
+    const scopeAttempts = qb.attempts.filter((a) => {
+      const tids = typeof qbAttemptTopicIds === "function" ? qbAttemptTopicIds(a) : (a.topicIds || []);
+      if (tids.includes(node.id)) return true;
+      // Attempt taken on an ancestor/descendant that includes this node's questions.
+      return (a.items || []).some((it) => it && (it.topicId === node.id || (qb.questions.find((q) => q.id === it.id) || {}).topicId === node.id));
+    });
     const lastPct = scopeAttempts.length && scopeAttempts[0].total ? Math.round((100 * scopeAttempts[0].correct) / scopeAttempts[0].total) : null;
     const bestPct = scopeAttempts.length ? Math.max(...scopeAttempts.map((a) => (a.total ? Math.round((100 * a.correct) / a.total) : 0))) : null;
     head = `<div class="q-subhead" style="--c:${col.c}">
@@ -645,8 +654,29 @@ function qAttemptSubject(a) {
   return typeof qbAttemptSubjectId === "function" ? qbAttemptSubjectId(a) : null;
 }
 function qAttemptInSubjectProgress(a, subjectId) {
+  if (typeof qbAttemptMatchesProgressScope === "function") return qbAttemptMatchesProgressScope(a, subjectId);
   if (typeof qbAttemptMatchesProgressSubject === "function") return qbAttemptMatchesProgressSubject(a, subjectId);
+  if (!subjectId || subjectId === "all") return true;
   return qAttemptSubject(a) === subjectId;
+}
+function qProgScopeLabel(scope) {
+  if (!scope || scope === "all") return "All subjects";
+  if (scope.indexOf("job:") === 0) return `Job Solution → ${scope.slice(4)}`;
+  const s = qbSubject(scope);
+  return s ? s.name : "this subject";
+}
+function qProgCounts() {
+  const all = qb.attempts || [];
+  const count = (scope) => all.filter((a) => qAttemptInSubjectProgress(a, scope)).length;
+  const job = typeof qbJobSubject === "function" ? qbJobSubject() : qbSubject("job");
+  const branches = job
+    ? qbKids(job.id, null).map((t) => ({ id: `job:${t.name}`, name: t.name, n: count(`job:${t.name}`) }))
+    : [];
+  return {
+    all: all.length,
+    bySubj: qb.subjects.map((s) => ({ id: s.id, name: s.name, n: count(s.id) })),
+    branches,
+  };
 }
 function qAttemptGroups(attempts) {
   const by = new Map();
@@ -675,21 +705,43 @@ function qTrendSvg(attempts) {
   </svg>`;
 }
 function qProgress() {
-  const subj = qbSubject(qui.subj);
-  const subjName = subj ? subj.name : "this subject";
-  const atts = (qb.attempts || []).filter((a) => qAttemptInSubjectProgress(a, qui.subj));
+  const scope = qui.progScope || "all";
+  const scopeLabel = qProgScopeLabel(scope);
+  const counts = qProgCounts();
+  const sugSubj = (!scope || scope === "all") ? null
+    : scope.indexOf("job:") === 0 ? (typeof qbJobSubject === "function" && qbJobSubject() ? qbJobSubject().id : "job")
+      : scope;
+  const atts = (qb.attempts || []).filter((a) => qAttemptInSubjectProgress(a, scope));
   const groups = qAttemptGroups(atts);
-  const sug = qbSuggestions(qui.subj);
-  const acrossNote = (typeof qbIsITSubjectId === "function" && qbIsITSubjectId(qui.subj))
-    ? `Across ${subjName} (includes Job Solution → IT)`
-    : `Across ${subjName} attempts`;
+  const sug = qbSuggestions(sugSubj);
+  const acrossNote = scope === "all"
+    ? "Across every paper you submitted"
+    : `Across ${scopeLabel}`;
   const now = Date.now();
   const day7 = now - 7 * 24 * 3600 * 1000;
   const recent = atts.filter((a) => (a.date || 0) >= day7);
   const avg = atts.length ? Math.round(atts.reduce((s, a) => s + qPctAttempt(a), 0) / atts.length) : 0;
   const recentAvg = recent.length ? Math.round(recent.reduce((s, a) => s + qPctAttempt(a), 0) / recent.length) : null;
   const split = sug.timeSplit || { weak: 35, mistakes: 25, newTopics: 40 };
+  const filterRow = `<div class="q-prog-filters">
+    <div class="eyebrow">Show attempts from</div>
+    <div class="seg q-prog-seg">
+      <button type="button" data-q="progscope:all" class="${scope === "all" ? "on" : ""}">All${counts.all ? ` (${counts.all})` : ""}</button>
+      ${counts.bySubj.map((s) => {
+        const on = scope === s.id || (s.id === "job" && String(scope).indexOf("job:") === 0);
+        return `<button type="button" data-q="progscope:${esc(s.id)}" class="${on ? "on" : ""}">${esc(s.name)}${s.n ? ` (${s.n})` : ""}</button>`;
+      }).join("")}
+    </div>
+    ${counts.branches.length ? `<div class="seg q-prog-seg q-prog-branches">
+      <button type="button" data-q="progscope:job" class="${scope === "job" ? "on" : ""}">Job · all topics</button>
+      ${counts.branches.map((b) => `<button type="button" data-q="progscope:${esc(b.id)}" class="${scope === b.id ? "on" : ""}">${esc(b.name)}${b.n ? ` (${b.n})` : ""}</button>`).join("")}
+    </div>` : ""}
+  </div>`;
+  const emptyHint = counts.all && !atts.length
+    ? `<div class="q-empty">No attempts in <b>${esc(scopeLabel)}</b>. <button class="q-link" data-q="progscope:all">Show all ${counts.all} attempt${counts.all === 1 ? "" : "s"}</button></div>`
+    : `<div class="q-empty">No attempts yet. Open a topic, answer questions, and press <b>Submit</b> to save a report here.</div>`;
   return `<section class="q-section" style="margin-top:0">
+    ${filterRow}
     <div class="stats q-bank-stats">
       <div class="stat"><span class="eyebrow">Attempts</span><b>${atts.length}</b><p>${groups.length} paper group${groups.length === 1 ? "" : "s"}</p></div>
       <div class="stat"><span class="eyebrow">Average score</span><b>${atts.length ? `${avg}<small>%</small>` : "—"}</b><p>${esc(acrossNote)}</p></div>
@@ -704,7 +756,7 @@ function qProgress() {
         ${s.action && s.action.kind === "topic-practice" ? `<button class="btn sm ghost" data-q="sugtopic:${esc(s.action.topicId)}">Start topic</button>` : ""}
         ${s.action && s.action.kind === "drill-open" ? `<button class="btn sm ghost" data-q="sugopen">Drill open mistakes</button>` : ""}
         ${s.action && s.action.kind === "retake-latest" ? `<button class="btn sm ghost" data-q="sugretake">Retake latest</button>` : ""}
-      </article>`).join("") || `<p class="meta">Take a few ${esc(subjName)} attempts to unlock suggestions.</p>`}</div>
+      </article>`).join("") || `<p class="meta">Take a few attempts to unlock suggestions.</p>`}</div>
     </div>
     <div class="q-groups">${groups.map((g) => {
     const openScope = (() => {
@@ -720,16 +772,18 @@ function qProgress() {
         return st && (st.wrong || 0) > 0 && st.mastered;
       }).length;
     })();
+    const subjTag = qAttemptSubject(g.last);
+    const subj = subjTag ? qbSubject(subjTag) : null;
     return `<article class="q-group">
       <header>
-        <div><h4>${esc((g.last.topicIds || []).map(qTopicName).join(" + ") || "Mixed")}</h4><span class="eyebrow">${g.chain.length} attempt${g.chain.length === 1 ? "" : "s"} · ${openScope} open · ${fixed} fixed</span></div>
+        <div><h4>${esc((g.last.topicIds || []).map(qTopicName).join(" + ") || "Mixed")}</h4><span class="eyebrow">${subj ? `${esc(subj.name)} · ` : ""}${g.chain.length} attempt${g.chain.length === 1 ? "" : "s"} · ${openScope} open · ${fixed} fixed</span></div>
         <button class="btn sm ghost" data-q="retake:${esc(g.last.id)}:all">Retake</button>
       </header>
       ${qTrendSvg(g.chain)}
       <div class="q-at-rows">${g.chain.slice().reverse().map((a, idx, arr) => {
         const prev = arr[idx + 1];
         const delta = prev ? (qPctAttempt(a) - qPctAttempt(prev)) : null;
-        return `<button class="q-at-row" data-q="review:${esc(a.id)}">
+        return `<button class="q-at-row" data-q="review:${esc(a.id)}" title="Open full result report">
           <span>${new Date(a.date).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}</span>
           <span>${qPctAttempt(a)}%</span>
           <span>${qFmtMarks(a.marks)}</span>
@@ -739,7 +793,7 @@ function qProgress() {
         </button>`;
       }).join("")}</div>
     </article>`;
-  }).join("") || `<div class="q-empty">No ${esc(subjName)} attempts yet. Take your first test.</div>`}</div>
+  }).join("") || emptyHint}</div>
   </section>`;
 }
 function qResult() {
@@ -1098,8 +1152,20 @@ document.addEventListener("click", (e) => {
   const parts = t.dataset.q.split(":"), a = parts[0], before = qui.screen, im = qui.imp;
   const beforeNav = JSON.stringify(qNavSnap());
   switch (a) {
-    case "etab": qui.etab = parts[1] === "progress" ? "progress" : "library"; break;
-    case "subj": qui.subj = parts[1]; qui.nodeId = null; qui.qpage = 0; break;
+    case "etab":
+      qui.etab = parts[1] === "progress" ? "progress" : "library";
+      if (qui.etab === "progress" && !qui.progScope) qui.progScope = "all";
+      break;
+    case "progscope":
+      qui.progScope = parts[1] || "all";
+      break;
+    case "subj":
+      qui.subj = parts[1];
+      qui.nodeId = null;
+      qui.qpage = 0;
+      // Keep Progress filter in sync when switching subjects from the top bar.
+      if (qui.etab === "progress") qui.progScope = parts[1] || "all";
+      break;
     case "node": {
       const tp = parts[1] ? qbTopic(parts[1]) : null;
       qui.nodeId = tp ? tp.id : null; qui.qpage = 0;
@@ -1610,13 +1676,17 @@ document.addEventListener("click", (e) => {
     }
     case "sugopen": {
       let openMs = qbMistakes("open");
-      if (qui.subj) {
+      const scope = qui.progScope || qui.subj;
+      if (scope && scope !== "all") {
         openMs = openMs.filter((m) => {
-          if (typeof qbTopicMatchesProgressSubject === "function") {
-            return qbTopicMatchesProgressSubject(qbTopic(m.q.topicId), qui.subj);
+          const topic = qbTopic(m.q.topicId);
+          if (scope.indexOf("job:") === 0 && typeof qbTopicInJobBranch === "function") {
+            return qbTopicInJobBranch(m.q.topicId, scope.slice(4));
           }
-          const t = qbTopic(m.q.topicId);
-          return t && t.subjectId === qui.subj;
+          if (typeof qbTopicMatchesProgressSubject === "function") {
+            return qbTopicMatchesProgressSubject(topic, scope);
+          }
+          return topic && topic.subjectId === scope;
         });
       }
       const open = openMs.slice(0, 10).map((m) => m.q.id);
@@ -1635,7 +1705,7 @@ document.addEventListener("click", (e) => {
       break;
     }
     case "sugretake": {
-      const latest = (qb.attempts || []).find((a) => !qui.subj || qAttemptInSubjectProgress(a, qui.subj));
+      const latest = (qb.attempts || []).find((a) => qAttemptInSubjectProgress(a, qui.progScope || "all"));
       if (!latest) break;
       const s = qbBuildSession({
         topicIds: latest.topicIds || [],

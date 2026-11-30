@@ -227,11 +227,22 @@
     }));
     bank.stats = {};
     (statsRows || []).forEach((r) => { bank.stats[r.question_id] = r.data || {}; });
-    bank.attempts = (attemptRows || [])
-      .map((r) => r.data)
-      .filter(Boolean)
-      .sort((a, b) => (b.date || 0) - (a.date || 0))
-      .slice(0, typeof QB_ATTEMPT_LIMIT === "number" ? QB_ATTEMPT_LIMIT : 15);
+    // Merge cloud + local attempts so a pull never erases papers that have not synced yet.
+    {
+      const limit = typeof QB_ATTEMPT_LIMIT === "number" ? QB_ATTEMPT_LIMIT : 120;
+      const by = new Map();
+      (bank.attempts || []).forEach((a) => { if (a && a.id) by.set(String(a.id), a); });
+      (attemptRows || []).forEach((r) => {
+        const a = r && r.data;
+        if (!a || !a.id) return;
+        const id = String(a.id);
+        const prev = by.get(id);
+        if (!prev || (a.date || 0) >= (prev.date || 0)) by.set(id, a);
+      });
+      bank.attempts = [...by.values()]
+        .sort((a, b) => (b.date || 0) - (a.date || 0))
+        .slice(0, limit);
+    }
     bank.active = prevActive;
     bank.v = Math.max(Number(bank.v) || 0, 10);
     try { localStorage.setItem("bcs-qbank", JSON.stringify(bank)); } catch (e) { /* cache full */ }
@@ -767,7 +778,7 @@
 
   Sync.queueAttempts = function () {
     if (!configured() || !Sync.user) return;
-    enqueue({ type: "attempts", rows: (qb.attempts || []).slice(0, typeof QB_ATTEMPT_LIMIT === "number" ? QB_ATTEMPT_LIMIT : 15), ts: Date.now() });
+    enqueue({ type: "attempts", rows: (qb.attempts || []).slice(0, typeof QB_ATTEMPT_LIMIT === "number" ? QB_ATTEMPT_LIMIT : 120), ts: Date.now() });
   };
 
   Sync.syncNow = async function (opts) {

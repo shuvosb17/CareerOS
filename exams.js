@@ -1010,11 +1010,25 @@ function qbRecordAttempt(o) {
       peeked: !!it.peeked,
     }));
 
+  // Stamp subject at record time so Progress still works if topics are renamed/moved later.
+  let subjectId = null;
+  for (let i = 0; i < topicIds.length && !subjectId; i++) {
+    const t = qbTopic(topicIds[i]);
+    if (t && t.subjectId) subjectId = t.subjectId;
+  }
+  if (!subjectId) {
+    for (let i = 0; i < items.length && !subjectId; i++) {
+      const t = qbTopic(items[i].topicId);
+      if (t && t.subjectId) subjectId = t.subjectId;
+    }
+  }
+
   const att = {
     id: qbId("a"),
     date: now,
     mode,
     topicIds,
+    subjectId,
     retakeOf: o.retakeOf || null,
     total: sc.total,
     correct: sc.correct,
@@ -1095,26 +1109,53 @@ function qbAttemptOrdinal(a) {
   return { index: idx >= 0 ? idx + 1 : 1, total: chain.length || 1, rootId: qbAttemptRootId(a) };
 }
 
-/** Subject id for an attempt, from its topicIds or item topicIds. */
+/** Collect topic ids referenced by an attempt (scope + items + live question lookup). */
+function qbAttemptTopicIds(a) {
+  const out = [];
+  const seen = new Set();
+  const add = (id) => {
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    out.push(id);
+  };
+  (a && a.topicIds ? a.topicIds : []).forEach(add);
+  (a && a.items ? a.items : []).forEach((it) => {
+    if (!it) return;
+    add(it.topicId);
+    if (!it.topicId && it.id) {
+      const q = qb.questions.find((x) => x.id === it.id);
+      if (q) add(q.topicId);
+    }
+  });
+  return out;
+}
+
+/** Subject id for an attempt, from stamp, topicIds, or item topicIds. */
 function qbAttemptSubjectId(a) {
-  const tids = a && Array.isArray(a.topicIds) ? a.topicIds : [];
+  if (a && a.subjectId) return a.subjectId;
+  const tids = qbAttemptTopicIds(a);
   for (let i = 0; i < tids.length; i++) {
     const t = qbTopic(tids[i]);
-    if (t && t.subjectId) return t.subjectId;
-  }
-  const items = a && Array.isArray(a.items) ? a.items : [];
-  for (let i = 0; i < items.length; i++) {
-    const t = qbTopic(items[i].topicId);
     if (t && t.subjectId) return t.subjectId;
   }
   return null;
 }
 
+/** Job Solution subject, if present. */
+function qbJobSubject() {
+  return qb.subjects.find((s) => s.id === "job" || qbNorm(s.name) === qbNorm("Job Solution")) || null;
+}
+
+/** Top-level Job Solution branch (Math / IT / …). */
+function qbJobBranchRoot(branchName) {
+  const job = qbJobSubject();
+  if (!job || !branchName) return null;
+  return qb.topics.find((t) => t.subjectId === job.id && !qbPid(t) && qbNorm(t.name) === qbNorm(branchName)) || null;
+}
+
 /** Job Solution > IT root topic, if present. */
 function qbJobITRoot() {
-  const job = qb.subjects.find((s) => s.id === "job" || String(s.name).trim().toLowerCase() === "job solution");
-  if (!job) return null;
-  return qb.topics.find((t) => t.subjectId === job.id && !qbPid(t) && qbNorm(t.name) === qbNorm("IT")) || null;
+  return qbJobBranchRoot("IT");
 }
 
 function qbIsITSubjectId(subjectId) {
@@ -1124,15 +1165,27 @@ function qbIsITSubjectId(subjectId) {
   return !!(s && qbNorm(s.name) === qbNorm("IT"));
 }
 
-/** True when topic lives under Job Solution > IT. */
-function qbTopicInJobIT(tid) {
-  const root = qbJobITRoot();
+function qbIsJobSubjectId(subjectId) {
+  if (!subjectId) return false;
+  if (subjectId === "job") return true;
+  const s = qbSubject(subjectId);
+  return !!(s && qbNorm(s.name) === qbNorm("Job Solution"));
+}
+
+/** True when topic lives under a Job Solution branch root. */
+function qbTopicInJobBranch(tid, branchName) {
+  const root = qbJobBranchRoot(branchName);
   if (!root || !tid) return false;
   return qbPath(tid).some((t) => t.id === root.id);
 }
 
+/** True when topic lives under Job Solution > IT. */
+function qbTopicInJobIT(tid) {
+  return qbTopicInJobBranch(tid, "IT");
+}
+
 function qbTopicMatchesProgressSubject(topic, subjectId) {
-  if (!subjectId) return true;
+  if (!subjectId || subjectId === "all") return true;
   if (!topic) return false;
   if (topic.subjectId === subjectId) return true;
   // Standalone IT Progress also includes Job Solution > IT work.
@@ -1141,14 +1194,33 @@ function qbTopicMatchesProgressSubject(topic, subjectId) {
 }
 
 function qbAttemptMatchesProgressSubject(a, subjectId) {
-  if (!subjectId) return true;
+  if (!subjectId || subjectId === "all") return true;
   if (qbAttemptSubjectId(a) === subjectId) return true;
-  if (!qbIsITSubjectId(subjectId)) return false;
-  const tids = [];
-  (a.topicIds || []).forEach((id) => tids.push(id));
-  (a.items || []).forEach((it) => { if (it && it.topicId) tids.push(it.topicId); });
-  return tids.some((id) => qbTopicInJobIT(id));
+  const tids = qbAttemptTopicIds(a);
+  if (qbIsITSubjectId(subjectId)) return tids.some((id) => qbTopicInJobIT(id));
+  return false;
 }
+
+/** Progress scope: all | subjectId | job:<BranchName> */
+function qbAttemptMatchesProgressScope(a, scope) {
+  if (!scope || scope === "all") return true;
+  if (scope.indexOf("job:") === 0) {
+    const branch = scope.slice(4);
+    return qbAttemptTopicIds(a).some((id) => qbTopicInJobBranch(id, branch));
+  }
+  return qbAttemptMatchesProgressSubject(a, scope);
+}
+
+// Backfill subjectId on older attempts so Progress filters stay reliable.
+(function qbBackfillAttemptSubjects() {
+  let changed = false;
+  (qb.attempts || []).forEach((a) => {
+    if (!a || a.subjectId) return;
+    const sid = qbAttemptSubjectId(a);
+    if (sid) { a.subjectId = sid; changed = true; }
+  });
+  if (changed) qbSave(true);
+})();
 
 function qbSuggestions(subjectId) {
   const out = [];
