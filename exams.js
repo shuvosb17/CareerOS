@@ -3,9 +3,42 @@
    No DOM access here. The Exam tab UI lives in exam-ui.js.
    ========================================================================== */
 const QB_KEY = "bcs-qbank";
+const QB_ATTEMPTS_KEY = "bcs-qbank-attempts";
 const QB_LETTERS = "ABCDE";
 const QB_BN = "কখগঘঙ";
 const QB_ATTEMPT_LIMIT = 120;
+
+/** Merge attempt lists by id (prefer newer date). Never drops an id that only exists on one side. */
+function qbMergeAttempts(localList, remoteList, limit) {
+  const cap = typeof limit === "number" ? limit : QB_ATTEMPT_LIMIT;
+  const by = new Map();
+  (localList || []).forEach((a) => { if (a && a.id) by.set(String(a.id), a); });
+  (remoteList || []).forEach((a) => {
+    if (!a || !a.id) return;
+    const id = String(a.id);
+    const prev = by.get(id);
+    if (!prev || (a.date || 0) >= (prev.date || 0)) by.set(id, a);
+  });
+  return [...by.values()]
+    .sort((a, b) => (b.date || 0) - (a.date || 0))
+    .slice(0, cap);
+}
+
+function qbReadAttemptBackup() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(QB_ATTEMPTS_KEY) || "null");
+    return Array.isArray(raw) ? raw.filter((a) => a && a.id && Array.isArray(a.items)) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function qbWriteAttemptBackup(list) {
+  try {
+    const rows = (list || []).filter((a) => a && a.id).slice(0, QB_ATTEMPT_LIMIT);
+    localStorage.setItem(QB_ATTEMPTS_KEY, JSON.stringify(rows));
+  } catch (e) { /* quota */ }
+}
 
 /* Job Solution > Math as a tree of question scopes. official = count from the source screenshots.
    A node's scope is every question attached to it or to any node below it. */
@@ -435,6 +468,8 @@ const qb = (() => {
         qbSeedSubjectIT(d);
         d.v = 10;
       }
+      // Recover attempts from the dedicated backup if the main bank lost them.
+      d.attempts = qbMergeAttempts(d.attempts, qbReadAttemptBackup());
       return d;
     }
   } catch (e) { /* fall through to defaults */ }
@@ -443,13 +478,21 @@ const qb = (() => {
   qbSeedJobIT(fresh);
   qbReplaceCompFundV9(fresh);
   qbSeedSubjectIT(fresh);
+  fresh.attempts = qbMergeAttempts(fresh.attempts, qbReadAttemptBackup());
   return fresh;
 })();
 
 let qbSaveFailed = false;
 function qbSave(localOnly) {
-  try { localStorage.setItem(QB_KEY, JSON.stringify(qb)); qbSaveFailed = false; }
-  catch (e) { qbSaveFailed = true; }
+  try {
+    localStorage.setItem(QB_KEY, JSON.stringify(qb));
+    qbWriteAttemptBackup(qb.attempts);
+    qbSaveFailed = false;
+  } catch (e) {
+    // If the full bank is too large, still try to keep attempt reports.
+    qbSaveFailed = true;
+    try { qbWriteAttemptBackup(qb.attempts); } catch (e2) { /* ignore */ }
+  }
   if (!localOnly && window.Sync && typeof Sync.queueQbank === "function") Sync.queueQbank();
   return !qbSaveFailed;
 }
@@ -1045,11 +1088,16 @@ function qbRecordAttempt(o) {
 
   qb.attempts.unshift(att);
   qb.attempts = qb.attempts.slice(0, QB_ATTEMPT_LIMIT);
+  qbWriteAttemptBackup(qb.attempts);
 
   qbSave(true);
   if (window.Sync) {
     if (typeof Sync.queueStats === "function") Sync.queueStats(ids);
     if (typeof Sync.queueAttempts === "function") Sync.queueAttempts();
+    if (typeof Sync.flushSoon === "function") Sync.flushSoon();
+    else if (typeof Sync.syncNow === "function") {
+      try { Sync.syncNow({ quiet: true }); } catch (e) { /* offline ok */ }
+    }
   }
   return att;
 }

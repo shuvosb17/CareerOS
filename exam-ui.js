@@ -723,18 +723,22 @@ function qProgress() {
   const avg = atts.length ? Math.round(atts.reduce((s, a) => s + qPctAttempt(a), 0) / atts.length) : 0;
   const recentAvg = recent.length ? Math.round(recent.reduce((s, a) => s + qPctAttempt(a), 0) / recent.length) : null;
   const split = sug.timeSplit || { weak: 35, mistakes: 25, newTopics: 40 };
+  const jobSelected = scope === "job" || String(scope).indexOf("job:") === 0;
   const filterRow = `<div class="q-prog-filters">
     <div class="eyebrow">Show attempts from</div>
     <div class="seg q-prog-seg">
       <button type="button" data-q="progscope:all" class="${scope === "all" ? "on" : ""}">All${counts.all ? ` (${counts.all})` : ""}</button>
       ${counts.bySubj.map((s) => {
-        const on = scope === s.id || (s.id === "job" && String(scope).indexOf("job:") === 0);
+        const on = scope === s.id || (s.id === "job" && jobSelected);
         return `<button type="button" data-q="progscope:${esc(s.id)}" class="${on ? "on" : ""}">${esc(s.name)}${s.n ? ` (${s.n})` : ""}</button>`;
       }).join("")}
     </div>
-    ${counts.branches.length ? `<div class="seg q-prog-seg q-prog-branches">
-      <button type="button" data-q="progscope:job" class="${scope === "job" ? "on" : ""}">Job · all topics</button>
-      ${counts.branches.map((b) => `<button type="button" data-q="progscope:${esc(b.id)}" class="${scope === b.id ? "on" : ""}">${esc(b.name)}${b.n ? ` (${b.n})` : ""}</button>`).join("")}
+    ${jobSelected && counts.branches.length ? `<div class="q-prog-branch-wrap">
+      <div class="eyebrow">Inside Job Solution</div>
+      <div class="seg q-prog-seg q-prog-branches">
+        <button type="button" data-q="progscope:job" class="${scope === "job" ? "on" : ""}">All topics</button>
+        ${counts.branches.map((b) => `<button type="button" data-q="progscope:${esc(b.id)}" class="${scope === b.id ? "on" : ""}">${esc(b.name)}${b.n ? ` (${b.n})` : ""}</button>`).join("")}
+      </div>
     </div>` : ""}
   </div>`;
   const emptyHint = counts.all && !atts.length
@@ -1157,7 +1161,8 @@ document.addEventListener("click", (e) => {
       if (qui.etab === "progress" && !qui.progScope) qui.progScope = "all";
       break;
     case "progscope":
-      qui.progScope = parts[1] || "all";
+      // Scopes may contain colons (e.g. job:IT) — join the remainder.
+      qui.progScope = parts.slice(1).join(":") || "all";
       break;
     case "subj":
       qui.subj = parts[1];

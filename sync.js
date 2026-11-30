@@ -225,27 +225,63 @@
     bank.questions = (questions || []).map((q) => ({
       id: q.id, topicId: q.topic_id, q: q.q, opts: q.opts, ans: q.ans, exp: q.exp || "", added: q.added || Date.now(),
     }));
-    bank.stats = {};
-    (statsRows || []).forEach((r) => { bank.stats[r.question_id] = r.data || {}; });
-    // Merge cloud + local attempts so a pull never erases papers that have not synced yet.
+    // Merge stats — never wipe local answer history that has not synced yet.
+    const nextStats = Object.assign({}, bank.stats || {});
+    (statsRows || []).forEach((r) => {
+      if (!r || !r.question_id) return;
+      const cloud = r.data || {};
+      const local = nextStats[r.question_id];
+      if (!local) {
+        nextStats[r.question_id] = cloud;
+        return;
+      }
+      nextStats[r.question_id] = {
+        ...cloud,
+        ...local,
+        seen: Math.max(Number(local.seen) || 0, Number(cloud.seen) || 0),
+        right: Math.max(Number(local.right) || 0, Number(cloud.right) || 0),
+        wrong: Math.max(Number(local.wrong) || 0, Number(cloud.wrong) || 0),
+        last: local.last || cloud.last || "",
+        streak: Math.max(Number(local.streak) || 0, Number(cloud.streak) || 0),
+        mastered: !!(local.mastered || cloud.mastered),
+        lastWrong: Math.max(Number(local.lastWrong) || 0, Number(cloud.lastWrong) || 0) || undefined,
+        firstWrong: Math.min(
+          Number(local.firstWrong) || Infinity,
+          Number(cloud.firstWrong) || Infinity
+        ),
+      };
+      if (!Number.isFinite(nextStats[r.question_id].firstWrong)) delete nextStats[r.question_id].firstWrong;
+    });
+    bank.stats = nextStats;
+
+    // Merge cloud + local + backup attempts so a pull never erases papers.
     {
       const limit = typeof QB_ATTEMPT_LIMIT === "number" ? QB_ATTEMPT_LIMIT : 120;
-      const by = new Map();
-      (bank.attempts || []).forEach((a) => { if (a && a.id) by.set(String(a.id), a); });
-      (attemptRows || []).forEach((r) => {
-        const a = r && r.data;
-        if (!a || !a.id) return;
-        const id = String(a.id);
-        const prev = by.get(id);
-        if (!prev || (a.date || 0) >= (prev.date || 0)) by.set(id, a);
-      });
-      bank.attempts = [...by.values()]
-        .sort((a, b) => (b.date || 0) - (a.date || 0))
-        .slice(0, limit);
+      const cloudAttempts = (attemptRows || []).map((r) => r && r.data).filter(Boolean);
+      let backup = [];
+      try {
+        const raw = JSON.parse(localStorage.getItem("bcs-qbank-attempts") || "null");
+        if (Array.isArray(raw)) backup = raw;
+      } catch (e) { /* ignore */ }
+      if (typeof qbMergeAttempts === "function") {
+        bank.attempts = qbMergeAttempts(qbMergeAttempts(bank.attempts, backup, limit), cloudAttempts, limit);
+      } else {
+        const by = new Map();
+        [...(bank.attempts || []), ...backup, ...cloudAttempts].forEach((a) => {
+          if (!a || !a.id) return;
+          const id = String(a.id);
+          const prev = by.get(id);
+          if (!prev || (a.date || 0) >= (prev.date || 0)) by.set(id, a);
+        });
+        bank.attempts = [...by.values()].sort((a, b) => (b.date || 0) - (a.date || 0)).slice(0, limit);
+      }
     }
     bank.active = prevActive;
     bank.v = Math.max(Number(bank.v) || 0, 10);
     try { localStorage.setItem("bcs-qbank", JSON.stringify(bank)); } catch (e) { /* cache full */ }
+    try {
+      localStorage.setItem("bcs-qbank-attempts", JSON.stringify((bank.attempts || []).slice(0, typeof QB_ATTEMPT_LIMIT === "number" ? QB_ATTEMPT_LIMIT : 120)));
+    } catch (e) { /* cache full */ }
   }
 
   function applyLedgerFromCloud(row) {
@@ -409,9 +445,12 @@
       if (r.data && r.data.id && !aIds.has(r.data.id)) { qb.attempts.push(r.data); aIds.add(r.data.id); }
     });
     qb.attempts.sort((a, b) => (b.date || 0) - (a.date || 0));
-    qb.attempts = qb.attempts.slice(0, typeof QB_ATTEMPT_LIMIT === "number" ? QB_ATTEMPT_LIMIT : 15);
+    qb.attempts = qb.attempts.slice(0, typeof QB_ATTEMPT_LIMIT === "number" ? QB_ATTEMPT_LIMIT : 120);
     qb.active = prevActive;
     try { localStorage.setItem("bcs-qbank", JSON.stringify(qb)); } catch (e) { /* cache full */ }
+    try {
+      localStorage.setItem("bcs-qbank-attempts", JSON.stringify((qb.attempts || []).slice(0, typeof QB_ATTEMPT_LIMIT === "number" ? QB_ATTEMPT_LIMIT : 120)));
+    } catch (e) { /* cache full */ }
   }
 
   async function seedJobITIfNeeded(m) {
@@ -779,6 +818,16 @@
   Sync.queueAttempts = function () {
     if (!configured() || !Sync.user) return;
     enqueue({ type: "attempts", rows: (qb.attempts || []).slice(0, typeof QB_ATTEMPT_LIMIT === "number" ? QB_ATTEMPT_LIMIT : 120), ts: Date.now() });
+  };
+
+  /** Push queued attempts/stats soon without waiting for the next full pull. */
+  Sync.flushSoon = function () {
+    if (!configured() || !Sync.user) return;
+    if (Sync._flushTimer) clearTimeout(Sync._flushTimer);
+    Sync._flushTimer = setTimeout(() => {
+      Sync._flushTimer = null;
+      flushOutbox().catch(() => { /* offline / transient */ });
+    }, 250);
   };
 
   Sync.syncNow = async function (opts) {

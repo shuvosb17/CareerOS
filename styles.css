@@ -583,7 +583,9 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 18px; background: v
 .q-prog-filters { margin: 4px 0 22px; }
 .q-prog-filters .eyebrow { margin-bottom: 8px; }
 .q-prog-seg { flex-wrap: wrap; }
-.q-prog-branches { margin-top: 8px; }
+.q-prog-branch-wrap { margin-top: 12px; }
+.q-prog-branch-wrap .eyebrow { color: var(--ink-3); }
+.q-prog-branches { margin-top: 0; }
 .q-groups { display: grid; gap: 20px; margin-top: 26px; }
 .q-group { border: 1px solid var(--ink); padding: 14px 16px; background: var(--sheet); }
 .q-group header { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
