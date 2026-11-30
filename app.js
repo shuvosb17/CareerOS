@@ -37,9 +37,20 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 /** Escape question text; wrap a trailing (source) group in .q-src for smaller italic display. */
 const qText = (s) => {
   const str = String(s ?? "");
-  const m = str.match(/\([^()]*\)?\s*$/);
-  if (!m || m.index === 0) return esc(str);
-  return esc(str.slice(0, m.index)) + `<span class="q-src">${esc(m[0].trimEnd())}</span>`;
+  const end = str.trimEnd();
+  let i = -1;
+  if (end.endsWith(")")) {
+    let depth = 0;
+    for (let k = end.length - 1; k >= 0; k--) {
+      if (end[k] === ")") depth++;
+      else if (end[k] === "(" && --depth === 0) { i = k; break; }
+    }
+  } else {
+    const open = end.lastIndexOf("(");
+    if (open > 0 && !end.slice(open).includes(")")) i = open;
+  }
+  if (i <= 0) return esc(str);
+  return esc(str.slice(0, i)) + `<span class="q-src">${esc(end.slice(i))}</span>`;
 };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const dayDate = (d) => new Date(START_DATE.getTime() + (d - 1) * DAY_MS);
