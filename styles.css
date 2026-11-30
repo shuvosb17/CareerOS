@@ -745,8 +745,9 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 18px; background: v
 .qt-stat b { font: 500 18px/1 var(--serif); color: var(--ink); letter-spacing: -.02em; }
 .qt-stat small { font-size: 11px; color: var(--ink-3); letter-spacing: 0; }
 .qt-bar-mid { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.qt-neg { display: inline-flex; gap: 8px; align-items: center; }
+.qt-neg { display: inline-flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .qt-neg .eyebrow { margin-right: 2px; }
+.qt-neg .seg button { min-width: 52px; }
 .qt-bar-right { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 
 .q-flag-btn {
@@ -767,6 +768,14 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 18px; background: v
   color: var(--red);
 }
 .q-flag-btn:hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.q-flag-mark {
+  display: block;
+  margin-top: 6px;
+  font: 500 14px/1 var(--mono);
+  color: var(--red);
+}
+.q-mrow.qnq-flagged { background: color-mix(in srgb, var(--red) 6%, transparent); }
+.q-mrow.qnq-answered .no { color: var(--ink); }
 /* score banner */
 .qnq-score { border: 1px solid var(--ink); padding: 20px 24px; margin-bottom: 24px; background: color-mix(in srgb, var(--yellow) 15%, transparent); }
 .qnq-score-inner { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; }

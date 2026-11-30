@@ -29,6 +29,30 @@ const qui = {
 /* ---------- browse-view (All Questions) reveal/submit state ---------- */
 const qnqSt = { nodeId: null, revealed: new Set(), explained: new Set(), picks: {}, submitted: false };
 
+/** Live-update the sticky test bar (answered / review / peeked + next jump) without a full re-render. */
+function qnqRefreshBar() {
+  const bar = document.querySelector("#view-exam .qt-bar");
+  if (!bar || !qnqSt.nodeId) return;
+  const list = qbQuestionsOf(qnqSt.nodeId);
+  const answeredN = list.filter((q) => typeof qnqSt.picks[q.id] === "number").length;
+  const flaggedN = qb.browse && qb.browse.flags ? list.filter((q) => !!qb.browse.flags[q.id]).length : 0;
+  const peekedN = qb.browse && qb.browse.peeked ? list.filter((q) => !!qb.browse.peeked[q.id]).length : 0;
+  const a = bar.querySelector('[data-qt="answered"] b');
+  const r = bar.querySelector('[data-qt="review"] b');
+  const p = bar.querySelector('[data-qt="peeked"] b');
+  if (a) a.textContent = answeredN;
+  if (r) r.textContent = flaggedN;
+  if (p) p.textContent = peekedN;
+  const nextIdx = list.findIndex((q) => typeof qnqSt.picks[q.id] !== "number");
+  const nextQ = nextIdx >= 0 ? list[nextIdx] : null;
+  const nextPage = nextQ ? Math.floor(nextIdx / Q_PAGE) : 0;
+  const jump = bar.querySelector('[data-qt="jump"]');
+  if (jump) {
+    jump.disabled = !nextQ;
+    jump.dataset.q = `qnq-jump:${nextQ ? nextQ.id : ""}:${nextPage}`;
+  }
+}
+
 /* ---------- small helpers ---------- */
 const qL = (i) => QB_LETTERS[i] || "?";
 const qPlural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -225,15 +249,16 @@ function qNodeQuestions(t, col) {
       ? `<button class="q-explain-btn ${expShown ? "active" : ""}" data-q="qnq-explain:${esc(q.id)}">${expShown ? "Hide Explanation" : "Explanation"}</button>`
       : "";
     const expPara = q.exp && expShown ? `<p class="ex">${esc(q.exp)}</p>` : "";
-    const flagBtn = `<button class="q-flag-btn ${flagged ? "on" : ""}" data-q="qnq-flag:${esc(q.id)}">${flagged ? "Unflag" : "Flag"}</button>`;
-    return `<article class="q-mrow${sub ? " qnq-submitted" : ""}" data-qid="${esc(q.id)}">
-      <div class="no">${qPad2(from + i + 1)}</div>
+    const answeredNow = typeof picked === "number";
+    const flagBtn = `<button class="q-flag-btn ${flagged ? "on" : ""}" data-q="qnq-flag:${esc(q.id)}" title="Bookmark this question to revisit before submit">${flagged ? "For review ✦" : "Mark for review"}</button>`;
+    return `<article class="q-mrow${sub ? " qnq-submitted" : ""}${flagged ? " qnq-flagged" : ""}${answeredNow ? " qnq-answered" : ""}" data-qid="${esc(q.id)}">
+      <div class="no">${qPad2(from + i + 1)}${flagged ? `<span class="q-flag-mark" title="Marked for review">✦</span>` : ""}</div>
       <div class="body">
         <p class="qt">${qText(q.q)}</p>
         <ol class="q-ro">${opts}</ol>
         ${expPara}
         <div class="q-row-btns">${revBtn}${flagBtn}${expBtn}</div>
-        <span class="q-tmeta">${deeper && own ? `${esc(own.name)} · ` : ""}${st && st.seen ? `Seen ${st.seen}× · ${st.right || 0} right, ${st.wrong || 0} wrong` : "Not attempted yet"}</span>
+        <span class="q-tmeta">${deeper && own ? `${esc(own.name)} · ` : ""}${answeredNow ? "Answered this session" : st && st.seen ? `Seen ${st.seen}× · ${st.right || 0} right, ${st.wrong || 0} wrong` : "Not attempted yet"}</span>
       </div>
     </article>`;
   }).join("");
@@ -257,17 +282,19 @@ function qNodeQuestions(t, col) {
     qtBar = `
     <div class="qt-bar" role="region" aria-label="Test controls">
       <div class="qt-bar-left">
-        <span class="qt-stat"><b>${answeredN}</b><small>/ ${list.length}</small> answered</span>
-        <span class="qt-stat"><b>${flaggedN}</b><small> flagged</small></span>
-        <span class="qt-stat"><b>${peekedN}</b><small> peeked</small></span>
+        <span class="qt-stat" data-qt="answered"><b>${answeredN}</b><small>/ ${list.length}</small> answered</span>
+        <span class="qt-stat" data-qt="review" title="Questions you marked to revisit before submit"><b>${flaggedN}</b><small> for review</small></span>
+        <span class="qt-stat" data-qt="peeked"><b>${peekedN}</b><small> peeked</small></span>
       </div>
       <div class="qt-bar-mid">
-        <button class="btn sm ghost" data-q="qnq-jump:${nextQ ? esc(nextQ.id) : ""}:${nextPage}" ${nextQ ? "" : "disabled"}>Next unanswered</button>
-        <div class="qt-neg">
-          <span class="eyebrow">Neg</span>
-          <button class="btn sm ghost ${neg === 0 ? "on" : ""}" data-q="qnq-neg:0">Off</button>
-          <button class="btn sm ghost ${neg === 0.25 ? "on" : ""}" data-q="qnq-neg:0.25">0.25</button>
-          <button class="btn sm ghost ${neg === 0.5 ? "on" : ""}" data-q="qnq-neg:0.5">0.5</button>
+        <button class="btn sm ghost" data-q="qnq-jump:${nextQ ? esc(nextQ.id) : ""}:${nextPage}" data-qt="jump" ${nextQ ? "" : "disabled"}>Next unanswered</button>
+        <div class="qt-neg" title="Marks deducted per wrong answer on submit">
+          <span class="eyebrow">Neg marking</span>
+          <div class="seg">
+            <button type="button" class="${neg === 0 ? "on" : ""}" data-q="qnq-neg:0">Off</button>
+            <button type="button" class="${neg === 0.25 ? "on" : ""}" data-q="qnq-neg:0.25">−0.25</button>
+            <button type="button" class="${neg === 0.5 ? "on" : ""}" data-q="qnq-neg:0.5">−0.5</button>
+          </div>
         </div>
       </div>
       <div class="qt-bar-right">
@@ -1009,30 +1036,61 @@ document.addEventListener("click", (e) => {
       if (!qid || isNaN(j)) break;
       /* don't allow pick changes after submit */
       if (qnqSt.submitted) return;
-      const pickedNext = qnqSt.picks[qid] === j ? undefined : j;
-      qnqSt.picks[qid] = pickedNext;
+      qbBrowseEnsure(qnqSt.nodeId);
+      // Keep local picks pointer on the persisted browse object.
+      if (qnqSt.picks !== qb.browse.picks) qnqSt.picks = qb.browse.picks;
+      const pickedNext = qnqSt.picks[qid] === j ? null : j;
+      if (typeof pickedNext === "number") qnqSt.picks[qid] = pickedNext;
+      else delete qnqSt.picks[qid];
 
       // If the user answers (pick set), it is no longer "peeked".
-      if (qb.browse && qb.browse.peeked) {
+      if (qb.browse.peeked) {
         if (typeof pickedNext === "number") delete qb.browse.peeked[qid];
         else if (qnqSt.revealed.has(qid)) qb.browse.peeked[qid] = true;
-        qbSave(true);
       }
+      qbSave(true);
       const art = document.querySelector(`[data-qid="${CSS.escape(qid)}"]`);
       if (art) {
+        art.classList.toggle("qnq-answered", typeof pickedNext === "number");
         art.querySelectorAll(".q-ro li").forEach((li, idx) => {
-          li.classList.toggle("picked", idx === qnqSt.picks[qid]);
+          li.classList.toggle("picked", idx === pickedNext);
         });
+        const meta = art.querySelector(".q-tmeta");
+        if (meta && typeof pickedNext === "number") meta.textContent = "Answered this session";
       }
+      qnqRefreshBar();
       return;
     }
     case "qnq-flag": {
       const qid = parts[1]; if (!qid) break;
       if (qnqSt.submitted) return;
       qbBrowseEnsure(qnqSt.nodeId);
-      qb.browse.flags[qid] = qb.browse.flags[qid] ? null : true;
+      const on = !qb.browse.flags[qid];
+      if (on) qb.browse.flags[qid] = true;
+      else delete qb.browse.flags[qid];
       qbSave(true);
-      break;
+      const art = document.querySelector(`[data-qid="${CSS.escape(qid)}"]`);
+      if (art) {
+        art.classList.toggle("qnq-flagged", on);
+        const btn = art.querySelector(".q-flag-btn");
+        if (btn) {
+          btn.classList.toggle("on", on);
+          btn.textContent = on ? "For review ✦" : "Mark for review";
+        }
+        const no = art.querySelector(".no");
+        if (no) {
+          let mark = no.querySelector(".q-flag-mark");
+          if (on && !mark) {
+            mark = document.createElement("span");
+            mark.className = "q-flag-mark";
+            mark.title = "Marked for review";
+            mark.textContent = "✦";
+            no.appendChild(mark);
+          } else if (!on && mark) mark.remove();
+        }
+      }
+      qnqRefreshBar();
+      return;
     }
     case "qnq-neg": {
       const v = parseFloat(parts[1]);
@@ -1040,6 +1098,14 @@ document.addEventListener("click", (e) => {
       if (![0, 0.25, 0.5].includes(v)) break;
       qb.browse.neg = v;
       qbSave(true);
+      const negWrap = document.querySelector("#view-exam .qt-neg .seg");
+      if (negWrap) {
+        negWrap.querySelectorAll("button").forEach((btn) => {
+          const nv = parseFloat((btn.dataset.q || "").split(":")[1]);
+          btn.classList.toggle("on", nv === v);
+        });
+        return;
+      }
       break;
     }
     case "qnq-clear": {
@@ -1096,6 +1162,7 @@ document.addEventListener("click", (e) => {
           revBtn.dataset.q = `qnq-hide:${qid}`;
         }
       }
+      qnqRefreshBar();
       return;
     }
     case "qnq-hide": {
