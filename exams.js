@@ -1110,14 +1110,59 @@ function qbAttemptSubjectId(a) {
   return null;
 }
 
+/** Job Solution > IT root topic, if present. */
+function qbJobITRoot() {
+  const job = qb.subjects.find((s) => s.id === "job" || String(s.name).trim().toLowerCase() === "job solution");
+  if (!job) return null;
+  return qb.topics.find((t) => t.subjectId === job.id && !qbPid(t) && qbNorm(t.name) === qbNorm("IT")) || null;
+}
+
+function qbIsITSubjectId(subjectId) {
+  if (!subjectId) return false;
+  if (subjectId === "it") return true;
+  const s = qbSubject(subjectId);
+  return !!(s && qbNorm(s.name) === qbNorm("IT"));
+}
+
+/** True when topic lives under Job Solution > IT. */
+function qbTopicInJobIT(tid) {
+  const root = qbJobITRoot();
+  if (!root || !tid) return false;
+  return qbPath(tid).some((t) => t.id === root.id);
+}
+
+function qbTopicMatchesProgressSubject(topic, subjectId) {
+  if (!subjectId) return true;
+  if (!topic) return false;
+  if (topic.subjectId === subjectId) return true;
+  // Standalone IT Progress also includes Job Solution > IT work.
+  if (qbIsITSubjectId(subjectId) && qbTopicInJobIT(topic.id)) return true;
+  return false;
+}
+
+function qbAttemptMatchesProgressSubject(a, subjectId) {
+  if (!subjectId) return true;
+  if (qbAttemptSubjectId(a) === subjectId) return true;
+  if (!qbIsITSubjectId(subjectId)) return false;
+  const tids = [];
+  (a.topicIds || []).forEach((id) => tids.push(id));
+  (a.items || []).forEach((it) => { if (it && it.topicId) tids.push(it.topicId); });
+  return tids.some((id) => qbTopicInJobIT(id));
+}
+
 function qbSuggestions(subjectId) {
   const out = [];
   const atAll = qb.attempts || [];
-  const at = (subjectId ? atAll.filter((a) => qbAttemptSubjectId(a) === subjectId) : atAll).slice(0, 40);
+  const at = (subjectId ? atAll.filter((a) => qbAttemptMatchesProgressSubject(a, subjectId)) : atAll).slice(0, 40);
   let weakRows = qbWeakness()
     .flatMap((s) => (s.topics || []).map((t) => ({ subject: s.id, ...t })))
     .filter((t) => t.attempted >= 5 && t.acc != null);
-  if (subjectId) weakRows = weakRows.filter((t) => t.subject === subjectId);
+  if (subjectId) {
+    weakRows = weakRows.filter((t) => {
+      if (t.subject === subjectId) return true;
+      return qbIsITSubjectId(subjectId) && qbTopicInJobIT(t.id);
+    });
+  }
   weakRows.sort((a, b) => a.acc - b.acc);
   if (weakRows.length) {
     const w = weakRows[0];
@@ -1132,10 +1177,7 @@ function qbSuggestions(subjectId) {
 
   let open = qbMistakes("open").slice().sort((a, b) => (b.st.wrong - a.st.wrong) || (a.lastWrong - b.lastWrong));
   if (subjectId) {
-    open = open.filter((m) => {
-      const t = qbTopic(m.q.topicId);
-      return t && t.subjectId === subjectId;
-    });
+    open = open.filter((m) => qbTopicMatchesProgressSubject(qbTopic(m.q.topicId), subjectId));
   }
   if (open.length) {
     const ids = open.slice(0, 10).map((m) => m.q.id);
@@ -1183,7 +1225,7 @@ function qbSuggestions(subjectId) {
   const attemptedTopicIds = new Set();
   at.forEach((a) => (a.topicIds || []).forEach((id) => attemptedTopicIds.add(id)));
   const untouched = qb.topics.filter((t) =>
-    (!subjectId || t.subjectId === subjectId) &&
+    qbTopicMatchesProgressSubject(t, subjectId) &&
     qbOwnQuestionsOf(t.id).length > 0 &&
     !attemptedTopicIds.has(t.id)
   );
