@@ -641,9 +641,12 @@ function qFmtMarks(m) {
   const v = Math.round(m * 100) / 100;
   return Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
 }
-function qAttemptGroups() {
+function qAttemptSubject(a) {
+  return typeof qbAttemptSubjectId === "function" ? qbAttemptSubjectId(a) : null;
+}
+function qAttemptGroups(attempts) {
   const by = new Map();
-  qb.attempts.forEach((a) => {
+  (attempts || qb.attempts).forEach((a) => {
     const root = a.retakeOf || `scope:${(a.topicIds || []).slice().sort().join(",")}`;
     if (!by.has(root)) by.set(root, []);
     by.get(root).push(a);
@@ -668,18 +671,21 @@ function qTrendSvg(attempts) {
   </svg>`;
 }
 function qProgress() {
-  const groups = qAttemptGroups();
-  const sug = qbSuggestions();
+  const subj = qbSubject(qui.subj);
+  const subjName = subj ? subj.name : "this subject";
+  const atts = (qb.attempts || []).filter((a) => qAttemptSubject(a) === qui.subj);
+  const groups = qAttemptGroups(atts);
+  const sug = qbSuggestions(qui.subj);
   const now = Date.now();
   const day7 = now - 7 * 24 * 3600 * 1000;
-  const recent = qb.attempts.filter((a) => (a.date || 0) >= day7);
-  const avg = qb.attempts.length ? Math.round(qb.attempts.reduce((s, a) => s + qPctAttempt(a), 0) / qb.attempts.length) : 0;
+  const recent = atts.filter((a) => (a.date || 0) >= day7);
+  const avg = atts.length ? Math.round(atts.reduce((s, a) => s + qPctAttempt(a), 0) / atts.length) : 0;
   const recentAvg = recent.length ? Math.round(recent.reduce((s, a) => s + qPctAttempt(a), 0) / recent.length) : null;
   const split = sug.timeSplit || { weak: 35, mistakes: 25, newTopics: 40 };
   return `<section class="q-section" style="margin-top:0">
     <div class="stats q-bank-stats">
-      <div class="stat"><span class="eyebrow">Attempts</span><b>${qb.attempts.length}</b><p>${groups.length} paper group${groups.length === 1 ? "" : "s"}</p></div>
-      <div class="stat"><span class="eyebrow">Average score</span><b>${avg}<small>%</small></b><p>Across all attempts</p></div>
+      <div class="stat"><span class="eyebrow">Attempts</span><b>${atts.length}</b><p>${groups.length} paper group${groups.length === 1 ? "" : "s"}</p></div>
+      <div class="stat"><span class="eyebrow">Average score</span><b>${atts.length ? `${avg}<small>%</small>` : "—"}</b><p>Across ${esc(subjName)} attempts</p></div>
       <div class="stat"><span class="eyebrow">Last 7 days</span><b>${recentAvg == null ? "—" : `${recentAvg}%`}</b><p>${recent.length} attempt${recent.length === 1 ? "" : "s"}</p></div>
     </div>
     <div class="q-sugs">
@@ -691,7 +697,7 @@ function qProgress() {
         ${s.action && s.action.kind === "topic-practice" ? `<button class="btn sm ghost" data-q="sugtopic:${esc(s.action.topicId)}">Start topic</button>` : ""}
         ${s.action && s.action.kind === "drill-open" ? `<button class="btn sm ghost" data-q="sugopen">Drill open mistakes</button>` : ""}
         ${s.action && s.action.kind === "retake-latest" ? `<button class="btn sm ghost" data-q="sugretake">Retake latest</button>` : ""}
-      </article>`).join("") || `<p class="meta">Take a few attempts to unlock suggestions.</p>`}</div>
+      </article>`).join("") || `<p class="meta">Take a few ${esc(subjName)} attempts to unlock suggestions.</p>`}</div>
     </div>
     <div class="q-groups">${groups.map((g) => {
     const openScope = (() => {
@@ -726,7 +732,7 @@ function qProgress() {
         </button>`;
       }).join("")}</div>
     </article>`;
-  }).join("") || `<div class="q-empty">No attempts yet. Take your first test.</div>`}</div>
+  }).join("") || `<div class="q-empty">No ${esc(subjName)} attempts yet. Take your first test.</div>`}</div>
   </section>`;
 }
 function qResult() {
@@ -1596,7 +1602,14 @@ document.addEventListener("click", (e) => {
       break;
     }
     case "sugopen": {
-      const open = qbMistakes("open").slice(0, 10).map((m) => m.q.id);
+      let openMs = qbMistakes("open");
+      if (qui.subj) {
+        openMs = openMs.filter((m) => {
+          const t = qbTopic(m.q.topicId);
+          return t && t.subjectId === qui.subj;
+        });
+      }
+      const open = openMs.slice(0, 10).map((m) => m.q.id);
       const s = qbBuildSession({
         topicIds: [],
         onlyIds: open,
@@ -1612,7 +1625,7 @@ document.addEventListener("click", (e) => {
       break;
     }
     case "sugretake": {
-      const latest = qb.attempts[0];
+      const latest = (qb.attempts || []).find((a) => !qui.subj || qAttemptSubject(a) === qui.subj);
       if (!latest) break;
       const s = qbBuildSession({
         topicIds: latest.topicIds || [],

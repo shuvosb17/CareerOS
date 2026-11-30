@@ -82,7 +82,7 @@ function qbDupKey(q) {
 
 function qbDefault() {
   return {
-    v: 9,
+    v: 10,
     subjects: [
       { id: "math", name: "Math" },
       { id: "eng", name: "English" },
@@ -153,6 +153,27 @@ function qbSeedJobIT(d) {
       added.push(node);
     } else {
       ex.order = i; // keep order consistent on re-seed
+    }
+  });
+  return added;
+}
+
+// Idempotent. Seeds the IT subject with the same top-level subtopic names as Job Solution > IT (empty, no questions).
+function qbSeedSubjectIT(d) {
+  const it = d.subjects.find((s) => s.id === "it" || String(s.name).trim().toLowerCase() === "it");
+  if (!it) return [];
+  const sid = it.id;
+  const added = [];
+  const hasPid = (t) => !!(t.parentId && d.topics.some((x) => x.id === t.parentId));
+  const mkId = () => "top" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  JOB_IT_TOPICS.forEach((name, i) => {
+    const ex = d.topics.find((t) => t.subjectId === sid && !hasPid(t) && qbNorm(t.name) === qbNorm(name));
+    if (!ex) {
+      const node = { id: mkId(), subjectId: sid, name, parentId: null, order: i };
+      d.topics.push(node);
+      added.push(node);
+    } else {
+      ex.order = i;
     }
   });
   return added;
@@ -410,6 +431,10 @@ const qb = (() => {
         qbReplaceCompFundV9(d);
         d.v = 9;
       }
+      if (!(raw.v >= 10)) {
+        qbSeedSubjectIT(d);
+        d.v = 10;
+      }
       return d;
     }
   } catch (e) { /* fall through to defaults */ }
@@ -417,6 +442,7 @@ const qb = (() => {
   qbSeedJobMath(fresh);
   qbSeedJobIT(fresh);
   qbReplaceCompFundV9(fresh);
+  qbSeedSubjectIT(fresh);
   return fresh;
 })();
 
@@ -1069,13 +1095,30 @@ function qbAttemptOrdinal(a) {
   return { index: idx >= 0 ? idx + 1 : 1, total: chain.length || 1, rootId: qbAttemptRootId(a) };
 }
 
-function qbSuggestions() {
+/** Subject id for an attempt, from its topicIds or item topicIds. */
+function qbAttemptSubjectId(a) {
+  const tids = a && Array.isArray(a.topicIds) ? a.topicIds : [];
+  for (let i = 0; i < tids.length; i++) {
+    const t = qbTopic(tids[i]);
+    if (t && t.subjectId) return t.subjectId;
+  }
+  const items = a && Array.isArray(a.items) ? a.items : [];
+  for (let i = 0; i < items.length; i++) {
+    const t = qbTopic(items[i].topicId);
+    if (t && t.subjectId) return t.subjectId;
+  }
+  return null;
+}
+
+function qbSuggestions(subjectId) {
   const out = [];
-  const at = (qb.attempts || []).slice(0, 40);
-  const weakRows = qbWeakness()
+  const atAll = qb.attempts || [];
+  const at = (subjectId ? atAll.filter((a) => qbAttemptSubjectId(a) === subjectId) : atAll).slice(0, 40);
+  let weakRows = qbWeakness()
     .flatMap((s) => (s.topics || []).map((t) => ({ subject: s.id, ...t })))
-    .filter((t) => t.attempted >= 5 && t.acc != null)
-    .sort((a, b) => a.acc - b.acc);
+    .filter((t) => t.attempted >= 5 && t.acc != null);
+  if (subjectId) weakRows = weakRows.filter((t) => t.subject === subjectId);
+  weakRows.sort((a, b) => a.acc - b.acc);
   if (weakRows.length) {
     const w = weakRows[0];
     out.push({
@@ -1087,7 +1130,13 @@ function qbSuggestions() {
     });
   }
 
-  const open = qbMistakes("open").slice().sort((a, b) => (b.st.wrong - a.st.wrong) || (a.lastWrong - b.lastWrong));
+  let open = qbMistakes("open").slice().sort((a, b) => (b.st.wrong - a.st.wrong) || (a.lastWrong - b.lastWrong));
+  if (subjectId) {
+    open = open.filter((m) => {
+      const t = qbTopic(m.q.topicId);
+      return t && t.subjectId === subjectId;
+    });
+  }
   if (open.length) {
     const ids = open.slice(0, 10).map((m) => m.q.id);
     out.push({
@@ -1133,7 +1182,11 @@ function qbSuggestions() {
 
   const attemptedTopicIds = new Set();
   at.forEach((a) => (a.topicIds || []).forEach((id) => attemptedTopicIds.add(id)));
-  const untouched = qb.topics.filter((t) => qbOwnQuestionsOf(t.id).length > 0 && !attemptedTopicIds.has(t.id));
+  const untouched = qb.topics.filter((t) =>
+    (!subjectId || t.subjectId === subjectId) &&
+    qbOwnQuestionsOf(t.id).length > 0 &&
+    !attemptedTopicIds.has(t.id)
+  );
   if (untouched.length) {
     out.push({
       type: "untouched",
