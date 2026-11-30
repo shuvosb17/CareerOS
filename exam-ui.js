@@ -46,6 +46,94 @@ function qColor(id) {
 }
 function qTopicName(id) { const t = qbTopic(id); return t ? t.name : "(deleted subtopic)"; }
 function qFlash(msg, bad) { qui.flash = msg; qui.flashBad = !!bad; }
+
+/* ---------- history / back bar ---------- */
+function qNavSnap() {
+  return {
+    screen: qui.screen,
+    subj: qui.subj,
+    nodeId: qui.nodeId,
+    ntab: qui.ntab,
+    qpage: qui.qpage,
+    etab: qui.etab,
+    manageTopicId: qui.manage.topicId,
+    manageFrom: qui.manage.from,
+    bankSubj: qui.bank.subj,
+    bankTopicId: qui.bank.topicId,
+    bankFilter: qui.bank.filter,
+  };
+}
+function qRestoreNav(snap) {
+  if (!snap || typeof snap !== "object") return;
+  if (snap.screen) qui.screen = snap.screen;
+  if ("subj" in snap) qui.subj = snap.subj;
+  if ("nodeId" in snap) qui.nodeId = snap.nodeId;
+  if (snap.ntab) qui.ntab = snap.ntab;
+  if (typeof snap.qpage === "number") qui.qpage = snap.qpage;
+  if (snap.etab) qui.etab = snap.etab;
+  if ("manageTopicId" in snap) qui.manage.topicId = snap.manageTopicId;
+  if (snap.manageFrom) qui.manage.from = snap.manageFrom;
+  if ("bankSubj" in snap) qui.bank.subj = snap.bankSubj;
+  if ("bankTopicId" in snap) qui.bank.topicId = snap.bankTopicId;
+  if (snap.bankFilter) qui.bank.filter = snap.bankFilter;
+}
+function qBackBar(label) {
+  return `<div class="q-backbar"><button type="button" class="q-back" data-q="back"><span class="q-back-arr" aria-hidden="true">&larr;</span> ${esc(label)}</button></div>`;
+}
+function qTryHistoryBack() {
+  const st = history.state;
+  if (st && typeof st._i === "number" && st._i > 0) {
+    history.back();
+    return true;
+  }
+  return false;
+}
+function qBackLocal() {
+  if (qui.screen === "result") {
+    const a = qui.result;
+    const topicId = a && Array.isArray(a.topicIds) && a.topicIds[0] ? a.topicIds[0] : null;
+    if (topicId) {
+      const tp = qbTopic(topicId);
+      if (tp) { qui.subj = tp.subjectId; qui.nodeId = tp.id; qui.ntab = "q"; qui.qpage = 0; }
+    }
+    qui.screen = "library";
+    return;
+  }
+  if (qui.screen === "manage" && qui.manage.from === "bank") {
+    qui.screen = "bank";
+    qui.manage.editing = null;
+    return;
+  }
+  if (qui.screen === "bank") {
+    qui.screen = "library";
+    qui.manage.editing = null;
+    return;
+  }
+  if (qui.screen === "library" && qui.nodeId) {
+    const node = qbTopic(qui.nodeId);
+    const pid = node ? qbPid(node) : null;
+    qui.nodeId = pid;
+    qui.qpage = 0;
+    qui.ntab = pid && qbChildren(pid).length ? "sub" : "sub";
+    return;
+  }
+  if (qui.screen !== "library") {
+    qui.screen = "library";
+    qui.manage.editing = null;
+  }
+}
+function qLibraryBackBar() {
+  if (!qui.nodeId) return "";
+  const node = qbTopic(qui.nodeId);
+  if (!node) return "";
+  const pid = qbPid(node);
+  if (pid) {
+    const parent = qbTopic(pid);
+    return qBackBar(parent ? `Back to ${parent.name}` : "Back");
+  }
+  const subj = qbSubject(qui.subj);
+  return qBackBar(subj ? `Back to ${subj.name}` : "Back");
+}
 function qDownload(name, text, type) {
   const b = new Blob([text], { type: type || "text/plain" });
   const a = document.createElement("a");
@@ -141,7 +229,7 @@ function qNodeQuestions(t, col) {
     return `<article class="q-mrow${sub ? " qnq-submitted" : ""}" data-qid="${esc(q.id)}">
       <div class="no">${qPad2(from + i + 1)}</div>
       <div class="body">
-        <p class="qt">${esc(q.q)}</p>
+        <p class="qt">${qText(q.q)}</p>
         <ol class="q-ro">${opts}</ol>
         ${expPara}
         <div class="q-row-btns">${revBtn}${flagBtn}${expBtn}</div>
@@ -307,6 +395,7 @@ function qLibrary() {
   </div></div>`;
 
   return `
+  ${qLibraryBackBar()}
   <div class="sec-head">
     <h2>The <em>Exam</em></h2>
   </div>
@@ -335,6 +424,7 @@ function qSetup() {
   const chips = qui.sel.map((id) => { const t = qbTopic(id); return `<span class="q-chip" style="--c:${qColor(t ? t.subjectId : "").c}">${esc(qTopicName(id))} <small>${qbQuestionsOf(id).length}</small></span>`; }).join("");
   const row = (title, hint, ctl) => `<div class="q-srow"><div><b>${title}</b><span>${hint}</span></div>${ctl}</div>`;
   return `
+  ${qBackBar("Back to library")}
   <div class="sec-head">
     <h2>Set up the <em>paper</em></h2>
     <p class="lede">Questions from every ticked subtopic are pooled into one paper.</p>
@@ -349,7 +439,6 @@ function qSetup() {
     ${row("Shuffle options", "Mixes A to D so you learn the answer, not the position.", qSeg("shuffleO", [[0, "Off"], [1, "On"]]))}
   </div>
   <div class="q-foot">
-    <button class="btn ghost" data-q="back">Back</button>
     <button class="btn" data-q="start" ${n ? "" : "disabled"}>Start with ${qPlural(n, "question")}</button>
   </div>`;
 }
@@ -382,7 +471,7 @@ function qRun() {
   <div class="q-run">
     <div class="q-card">
       <div class="q-qno">${qPad2(s.cur + 1)}</div>
-      <p class="q-text">${esc(it.q)}</p>
+      <p class="q-text">${qText(it.q)}</p>
       <div class="q-opts">${opts}</div>
       ${fb}
       <div class="q-nav">
@@ -459,7 +548,7 @@ function qReviewItem(it, i) {
   const addMistake = !open && (it.pick == null || isPeeked || it.pick === it.ans);
   return `<article class="q-rv ${status}">
     <header><span class="no">${qPad2(i + 1)}</span><span class="q-st ${status}">${label}</span>${it.flag ? `<span class="q-st flg">Flagged</span>` : ""}<span class="tp">${esc(qTopicName(it.topicId))}</span></header>
-    <p class="qt">${esc(it.q)}</p>
+    <p class="qt">${qText(it.q)}</p>
     <ol class="q-ro">${it.opts.map((o, j) => {
       const tag = j === it.ans && j === it.pick ? "Correct, your answer" : j === it.ans ? (isPeeked ? "Correct (peeked)" : "Correct") : j === it.pick ? "Your answer" : "";
       return `<li class="${j === it.ans ? "ok" : ""} ${j === it.pick && j !== it.ans ? "bad" : ""}"><span class="k">${qL(j)}</span><span class="t">${esc(o)}</span><em>${tag}</em></li>`;
@@ -604,6 +693,7 @@ function qResult() {
   const ord = qbAttemptOrdinal(a);
   const atLine = ord.total > 1 ? ` · Attempt ${ord.index} of ${ord.total}` : "";
   return `
+  ${qBackBar("Back to list")}
   <div class="sec-head">
     <h2>The <em>result</em></h2>
     <p class="lede">${new Date(a.date).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })} · ${a.mode === "practice" ? "Practice" : "Exam"} · ${qFmt(secs)}${atLine}</p>
@@ -626,7 +716,6 @@ function qResult() {
     <button class="btn" data-q="retry" ${redo ? "" : "disabled"}>Retry ${redo ? qPlural(redo, "missed question") : "wrong only"}</button>
     <button class="btn ghost" data-q="retake:${esc(a.id)}:all">Retake full paper</button>
     <button class="btn ghost" data-q="retake:${esc(a.id)}:wrong">Retake wrong + skipped</button>
-    <button class="btn ghost" data-q="back2list">Back to list</button>
     ${newOpen ? `<button class="btn ghost" type="button" data-view="arena">Go to Fallback (${qbOpenCount()} open)</button>` : ""}
     ${fightIds.length ? `<button class="btn" type="button" data-q="fightattempt">Fight these now</button>` : ""}
   </div>
@@ -670,7 +759,7 @@ function qPreviewHTML() {
     const status = !it.ok ? it.issues.join(" · ") : it.dup ? "Duplicate" : it.fixed ? "Ready (answer set by you)" : "Ready";
     return `<article class="q-pv ${cls}">
       <header><span class="no">${it.num != null ? it.num : i + 1}</span><span class="st">${esc(status)}</span></header>
-      <p class="qt">${esc(it.q) || "<em>(no question text)</em>"}</p>
+      <p class="qt">${qText(it.q) || "<em>(no question text)</em>"}</p>
       <ol>${it.opts.map((o, j) => `<li><button type="button" class="${j === it.ans ? "ok" : ""}" data-q="fix:${i}:${j}" title="Mark as correct answer"><span class="k">${qL(j)}</span><span class="t">${esc(o) || "<em>(empty)</em>"}</span></button></li>`).join("")}</ol>
       ${it.exp ? `<p class="ex">${esc(it.exp)}</p>` : ""}
     </article>`;
@@ -684,12 +773,13 @@ function qPreviewRefresh() {
 function qPreviewSoon() { clearTimeout(qPvTimer); qPvTimer = setTimeout(qPreviewRefresh, 140); }
 function qImport() {
   const im = qui.imp;
-  if (!qb.subjects.length) return `<div class="q-empty">Add a subject first.</div><div class="q-foot left"><button class="btn ghost" data-q="back">Back</button></div>`;
+  if (!qb.subjects.length) return `${qBackBar("Back to library")}<div class="q-empty">Add a subject first.</div>`;
   if (!qbSubject(im.subjectId)) im.subjectId = qbSubject(qui.subj) ? qui.subj : qb.subjects[0].id;
   const topics = qbTopicsOf(im.subjectId);
   if (im.topicId !== "__new__" && !topics.some((t) => t.id === im.topicId)) im.topicId = topics[0] ? topics[0].id : "__new__";
   const isNew = im.topicId === "__new__";
   return `
+  ${qBackBar("Back to library")}
   <div class="sec-head">
     <h2>Add <em>questions</em></h2>
     <p class="lede">Paste plain text. Each question is a block with options and an answer line. Check the preview, then save.</p>
@@ -732,8 +822,7 @@ Ans: C</pre>
       </details>
     </div>
     <div class="q-imp-out" id="qPreview"></div>
-  </div>
-  <div class="q-foot left"><button class="btn ghost" data-q="back">Back to library</button></div>`;
+  </div>`;
 }
 
 /* ---------- MANAGE ---------- */
@@ -760,7 +849,7 @@ function qBank() {
     return `<article class="q-mrow ${miss ? "miss-exp" : ""}">
       <div class="no">${qPad2(i + 1)}</div>
       <div class="body">
-        <p class="qt">${esc(q.q)}</p>
+        <p class="qt">${qText(q.q)}</p>
         <ol class="q-ro">${q.opts.map((o, j) => `<li class="${j === q.ans ? "ok" : ""}"><span class="k">${qL(j)}</span><span class="t">${esc(o)}</span></li>`).join("")}</ol>
         ${q.exp ? `<p class="ex">${esc(q.exp)}</p>` : `<p class="ex miss">No explanation yet.</p>`}
         <span class="q-tmeta">${topic ? "" : `${esc(s ? s.name : "")} · ${esc(t ? t.name : "")} · `}${st && st.seen ? `Seen ${st.seen}× · ${st.right || 0} right, ${st.wrong || 0} wrong` : "Not attempted yet"}</span>
@@ -770,12 +859,12 @@ function qBank() {
   }).join("");
 
   return `
+  ${qBackBar("Back to Exam")}
   <div class="sec-head">
     <h2>Questions <em>Management</em></h2>
     <p class="lede">Backup the bank, browse every question, and fill in explanations. The Exam tab stays for picking a paper and sitting it.</p>
   </div>
   <div class="toolbar">
-    <button class="btn sm ghost" data-q="back">Back to Exam</button>
     <button class="btn sm" data-q="addq">Add questions</button>
   </div>
   <div class="stats q-bank-stats">
@@ -848,12 +937,12 @@ function qManage() {
   const t = qbTopic(qui.manage.topicId), s = qbSubject(t.subjectId), list = qbQuestionsOf(t.id);
   const col = qColor(t.subjectId);
   return `
+  ${qBackBar(qui.manage.from === "bank" ? "Back to Questions Management" : "Back to library")}
   <div class="sec-head">
     <h2>${esc(t.name)}</h2>
     <p class="lede">${esc(s ? s.name : "")} · ${qPlural(list.length, "question")}. Edit or delete here. Copy as text to share or re-paste later.</p>
   </div>
   <div class="toolbar">
-    <button class="btn sm ghost" data-q="back">Back</button>
     <button class="btn sm" data-q="add:${esc(t.id)}">Add questions</button>
     <button class="btn sm ghost" data-q="copytext" ${list.length ? "" : "disabled"}>Copy as text</button>
     <button class="btn sm ghost" data-q="dltext" ${list.length ? "" : "disabled"}>Download .txt</button>
@@ -865,7 +954,7 @@ function qManage() {
       return `<article class="q-mrow">
         <div class="no">${qPad2(i + 1)}</div>
         <div class="body">
-          <p class="qt">${esc(q.q)}</p>
+          <p class="qt">${qText(q.q)}</p>
           <ol class="q-ro">${q.opts.map((o, j) => `<li class="${j === q.ans ? "ok" : ""}"><span class="k">${qL(j)}</span><span class="t">${esc(o)}</span></li>`).join("")}</ol>
           ${q.exp ? `<p class="ex">${esc(q.exp)}</p>` : ""}
           <span class="q-tmeta">${st && st.seen ? `Seen ${st.seen}× · ${st.right || 0} right, ${st.wrong || 0} wrong` : "Not attempted yet"}</span>
@@ -900,6 +989,7 @@ document.addEventListener("click", (e) => {
   if (!t || !t.closest("#view-exam")) return;
   qui.flash = ""; qui.flashBad = false;
   const parts = t.dataset.q.split(":"), a = parts[0], before = qui.screen, im = qui.imp;
+  const beforeNav = JSON.stringify(qNavSnap());
   switch (a) {
     case "etab": qui.etab = parts[1] === "progress" ? "progress" : "library"; break;
     case "subj": qui.subj = parts[1]; qui.nodeId = null; qui.qpage = 0; break;
@@ -1173,21 +1263,11 @@ document.addEventListener("click", (e) => {
       break;
     case "bankf": qui.bank.filter = parts[1]; qui.manage.editing = null; break;
     case "back":
-      if (qui.screen === "manage" && qui.manage.from === "bank") { qui.screen = "bank"; qui.manage.editing = null; break; }
-      if (qui.screen === "bank") { qui.screen = "library"; qui.manage.editing = null; break; }
-      qui.screen = "library";
+    case "back2list":
+      if (qTryHistoryBack()) return;
+      qBackLocal();
       break;
     case "newexam": qui.screen = "library"; break;
-    case "back2list": {
-      const a = qui.result;
-      const topicId = a && Array.isArray(a.topicIds) && a.topicIds[0] ? a.topicIds[0] : null;
-      if (topicId) {
-        const tp = qbTopic(topicId);
-        if (tp) { qui.subj = tp.subjectId; qui.nodeId = tp.id; qui.ntab = "q"; qui.qpage = 0; }
-      }
-      qui.screen = "library";
-      break;
-    }
     case "fightattempt": {
       const a = qui.result;
       if (!a) break;
@@ -1449,6 +1529,9 @@ document.addEventListener("click", (e) => {
   }
   renderExam();
   if (qui.screen !== before) window.scrollTo({ top: 0 });
+  if (JSON.stringify(qNavSnap()) !== beforeNav && typeof navCommit === "function") {
+    navCommit({ replace: a === "back" || a === "back2list" });
+  }
 });
 
 document.addEventListener("input", (e) => {

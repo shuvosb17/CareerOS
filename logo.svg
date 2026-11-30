@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="CareerOS">
+  <!-- Warm sand inner peak -->
+  <path fill="#c8b89a" d="M30 48 L42 26 L52 40 L52 48 Z"/>
+  <!-- Ink mountain ridge rising into growth -->
+  <path fill="none" stroke="#1a1713" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"
+    d="M6 48 L18 34 L28 44 L44 18"/>
+  <!-- Red rising arrowhead -->
+  <path fill="#d4381d" d="M44 18 L39.2 29.2 L54.5 25.2 Z"/>
+</svg>

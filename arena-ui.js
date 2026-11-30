@@ -83,7 +83,7 @@ function arCard(m) {
   return `
   <article class="ar-card ${m.open ? "" : "done"}" style="--c:${c.c}">
     <button class="ar-top" data-ar="toggle:${id}" aria-expanded="${open}">
-      <span class="ar-q">${esc(q.q)}</span>
+      <span class="ar-q">${qText(q.q)}</span>
       <span class="ar-meta"><span class="ar-where">${esc(qbSubject(m.subjectId) ? qbSubject(m.subjectId).name : "")} · ${esc(m.topic ? m.topic.name : "")}</span>
         <span class="ar-wc">Wrong ${st.wrong}×</span>${m.addedByMe ? `<span class="ar-added" title="Added from your result screen">Added by me</span>` : ""}<span class="ar-dots" title="${m.streak} of 3 correct in a row">${dots}</span></span>
     </button>

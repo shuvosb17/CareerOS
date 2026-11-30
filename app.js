@@ -34,6 +34,13 @@ const save = () => {
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+/** Escape question text; wrap a trailing (source) group in .q-src for smaller italic display. */
+const qText = (s) => {
+  const str = String(s ?? "");
+  const m = str.match(/\([^()]*\)?\s*$/);
+  if (!m || m.index === 0) return esc(str);
+  return esc(str.slice(0, m.index)) + `<span class="q-src">${esc(m[0].trimEnd())}</span>`;
+};
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const dayDate = (d) => new Date(START_DATE.getTime() + (d - 1) * DAY_MS);
 const fmt = (d, o = { day: "numeric", month: "short" }) => dayDate(d).toLocaleDateString("en-GB", o);
@@ -934,8 +941,22 @@ function renderDrawer() {
     </div>`;
   $("notes").addEventListener("input", (e) => { state.notes[d] = e.target.value; save(); });
 }
-function openDrawer(dr) { ui.drawer = dr; renderDrawer(); $("drawer").classList.add("open"); $("scrim").classList.add("open"); }
-function closeDrawer() { ui.drawer = null; $("drawer").classList.remove("open"); $("scrim").classList.remove("open"); }
+function openDrawer(dr) {
+  const wasOpen = !!ui.drawer;
+  ui.drawer = dr;
+  renderDrawer();
+  $("drawer").classList.add("open");
+  $("scrim").classList.add("open");
+  navCommit({ replace: wasOpen });
+}
+function closeDrawer(fromPop) {
+  if (!ui.drawer) return;
+  ui.drawer = null;
+  $("drawer").classList.remove("open");
+  $("scrim").classList.remove("open");
+  if (!fromPop && history.state && history.state.drawer) history.back();
+  else if (!fromPop) navCommit({ replace: true });
+}
 
 /* ---------- focus timer ---------- */
 const timer = { left: 1500, run: false, h: null };
@@ -965,16 +986,69 @@ function renderAll() {
   _ur = {};
   renderToday(); renderTrail(); renderLedger(); renderShelf(); renderExam(); renderArena(); renderIT(); renderDrawer();
 }
-function setView(v) {
+
+/* ---------- History API (tabs, Exam screens, drawer) ---------- */
+function navHash(snap) {
+  if (!snap) return "#today";
+  if (snap.view === "shelf" && snap.shelfTab === "contents") return "#contents";
+  return `#${snap.view || "today"}`;
+}
+function navSnapshot() {
+  return {
+    view: ui.view,
+    shelfTab: ui.shelfTab,
+    fallbackTab: ui.fallbackTab,
+    exam: typeof qNavSnap === "function" ? qNavSnap() : null,
+    drawer: !!ui.drawer,
+  };
+}
+function navSame(a, b) {
+  if (!a || !b) return false;
+  const strip = (s) => {
+    const { _i, ...rest } = s;
+    return rest;
+  };
+  return JSON.stringify(strip(a)) === JSON.stringify(strip(b));
+}
+function navCommit({ replace = false } = {}) {
+  const base = navSnapshot();
+  const prev = history.state;
+  if (!replace && prev && navSame(prev, base)) return;
+  const i = replace ? (prev && typeof prev._i === "number" ? prev._i : 0) : ((prev && typeof prev._i === "number" ? prev._i : 0) + 1);
+  const snap = { ...base, _i: i };
+  if (replace) history.replaceState(snap, "", navHash(snap));
+  else history.pushState(snap, "", navHash(snap));
+}
+function navRestore(state) {
+  if (!state || typeof state !== "object") {
+    const hash = location.hash.slice(1);
+    if (hash === "contents") ui.shelfTab = "contents";
+    setView(hash || "today", { push: false });
+    renderAll();
+    return;
+  }
+  if (ui.drawer && !state.drawer) closeDrawer(true);
+  if (state.shelfTab) ui.shelfTab = state.shelfTab;
+  if ("fallbackTab" in state) ui.fallbackTab = state.fallbackTab;
+  if (state.exam && typeof qRestoreNav === "function") qRestoreNav(state.exam);
+  setView(state.view || "today", { push: false });
+  renderAll();
+  // Day drawer content is ephemeral; a restored drawer:true just keeps history consistent.
+  if (state.drawer && !ui.drawer) navCommit({ replace: true });
+}
+window.addEventListener("popstate", (e) => navRestore(e.state));
+
+function setView(v, { push = true } = {}) {
   // Legacy hashes from the old tab layout.
   if (v === "contents") { ui.shelfTab = "contents"; v = "shelf"; }
   if (v === "arena") v = "arena";
   if (!VIEWS.includes(v)) v = "today";
+  const changed = ui.view !== v;
   ui.view = v;
   document.querySelectorAll(".view").forEach((el) => el.classList.toggle("active", el.id === `view-${v}`));
   document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.view === v));
-  history.replaceState(null, "", `#${v === "shelf" && ui.shelfTab === "contents" ? "contents" : v}`);
-  window.scrollTo({ top: 0 });
+  if (push) navCommit();
+  if (changed) window.scrollTo({ top: 0 });
   if (v === "trail") requestAnimationFrame(() => centerLane());
 }
 
@@ -1083,5 +1157,6 @@ window.startCareerApp = function () {
   const hash = location.hash.slice(1);
   if (hash === "contents") ui.shelfTab = "contents";
   renderAll();
-  setView(hash);
+  setView(hash || "today", { push: false });
+  navCommit({ replace: true });
 };
