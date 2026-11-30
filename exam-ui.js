@@ -27,7 +27,53 @@ const qui = {
 };
 
 /* ---------- browse-view (All Questions) reveal/submit state ---------- */
-const qnqSt = { nodeId: null, revealed: new Set(), explained: new Set(), picks: {}, submitted: false };
+const qnqSt = { nodeId: null, revealed: new Set(), explained: new Set(), expEdit: new Set(), picks: {}, submitted: false };
+
+/** Explanation panel for All Questions: view + Edit, or textarea + Save/Cancel. */
+function qExpPanel(q, editing) {
+  const has = !!(q.exp || "").trim();
+  if (editing) {
+    return `<div class="q-exp" data-exp-for="${esc(q.id)}">
+      <textarea id="qnqE-${esc(q.id)}" class="q-ta short" placeholder="Write an explanation…">${esc(q.exp || "")}</textarea>
+      <div class="q-exp-acts">
+        <button class="btn sm" data-q="qnq-expsave:${esc(q.id)}">Save</button>
+        <button class="btn sm ghost" data-q="qnq-expcancel:${esc(q.id)}">Cancel</button>
+      </div>
+    </div>`;
+  }
+  if (has) {
+    return `<div class="q-exp" data-exp-for="${esc(q.id)}">
+      <p class="ex">${esc(q.exp)}</p>
+      <button type="button" class="q-link" data-q="qnq-expedit:${esc(q.id)}">Edit</button>
+    </div>`;
+  }
+  return `<div class="q-exp" data-exp-for="${esc(q.id)}">
+    <p class="ex miss">No explanation yet.</p>
+    <button type="button" class="q-link" data-q="qnq-expedit:${esc(q.id)}">Add</button>
+  </div>`;
+}
+
+function qnqPatchExpPanel(art, q, editing) {
+  if (!art || !q) return;
+  const body = art.querySelector(".body");
+  if (!body) return;
+  const btns = art.querySelector(".q-row-btns");
+  let panel = art.querySelector(".q-exp");
+  const orphan = art.querySelector(".body > .ex");
+  if (orphan) orphan.remove();
+  const html = qExpPanel(q, editing);
+  if (panel) panel.outerHTML = html;
+  else {
+    const wrap = document.createElement("div");
+    wrap.innerHTML = html;
+    body.insertBefore(wrap.firstElementChild, btns);
+  }
+  const btn = art.querySelector(".q-explain-btn");
+  if (btn) {
+    btn.classList.toggle("has-exp", !!(q.exp || "").trim());
+    btn.classList.add("active");
+  }
+}
 
 /** Live-update the sticky test bar (answered / review / peeked + next jump) without a full re-render. */
 function qnqRefreshBar() {
@@ -214,6 +260,7 @@ function qNodeQuestions(t, col) {
     qnqSt.nodeId = t.id;
     qnqSt.revealed.clear();
     qnqSt.explained.clear();
+    qnqSt.expEdit.clear();
     qbBrowseEnsure(t.id);
     qnqSt.picks = (qb.browse && qb.browse.picks) ? qb.browse.picks : {};
     qnqSt.submitted = false;
@@ -247,10 +294,10 @@ function qNodeQuestions(t, col) {
     const revBtn = revealed
       ? `<button class="q-reveal-btn active" data-q="qnq-hide:${esc(q.id)}">Hide Answer</button>`
       : `<button class="q-reveal-btn" data-q="qnq-reveal:${esc(q.id)}">Reveal Answer</button>`;
-    const expBtn = q.exp
-      ? `<button class="q-explain-btn ${expShown ? "active" : ""}" data-q="qnq-explain:${esc(q.id)}">${expShown ? "Hide Explanation" : "Explanation"}</button>`
-      : "";
-    const expPara = q.exp && expShown ? `<p class="ex">${esc(q.exp)}</p>` : "";
+    const hasExp = !!(q.exp || "").trim();
+    const expEditing = qnqSt.expEdit.has(q.id) || (expShown && !hasExp && !sub);
+    const expBtn = `<button class="q-explain-btn${hasExp ? " has-exp" : ""}${expShown ? " active" : ""}" data-q="qnq-explain:${esc(q.id)}">Exp</button>`;
+    const expPanel = expShown ? qExpPanel(q, expEditing) : "";
     const answeredNow = typeof picked === "number";
     const flagBtn = `<button class="q-flag-btn ${flagged ? "on" : ""}" data-q="qnq-flag:${esc(q.id)}" title="Bookmark this question to revisit before submit">${flagged ? "For review ✦" : "Mark for review"}</button>`;
     return `<article class="q-mrow${sub ? " qnq-submitted" : ""}${flagged ? " qnq-flagged" : ""}${answeredNow ? " qnq-answered" : ""}${isDup ? " qnq-dup" : ""}" data-qid="${esc(q.id)}">
@@ -258,7 +305,7 @@ function qNodeQuestions(t, col) {
       <div class="body">
         <p class="qt">${qText(q.q)}</p>
         <ol class="q-ro">${opts}</ol>
-        ${expPara}
+        ${expPanel}
         <div class="q-row-btns">${revBtn}${flagBtn}${expBtn}</div>
         <span class="q-tmeta">${deeper && own ? `${esc(own.name)} · ` : ""}${answeredNow ? "Answered this session" : st && st.seen ? `Seen ${st.seen}× · ${st.right || 0} right, ${st.wrong || 0} wrong` : "Not attempted yet"}</span>
       </div>
@@ -1127,6 +1174,7 @@ document.addEventListener("click", (e) => {
       qnqSt.picks = qb.browse.picks;
       qnqSt.revealed.clear();
       qnqSt.explained.clear();
+      qnqSt.expEdit.clear();
       qnqSt.submitted = false;
       qui.qpage = 0;
       break;
@@ -1198,22 +1246,72 @@ document.addEventListener("click", (e) => {
     case "qnq-explain": {
       const qid = parts[1]; if (!qid) break;
       const isShown = qnqSt.explained.has(qid);
-      if (isShown) qnqSt.explained.delete(qid); else qnqSt.explained.add(qid);
       const art = document.querySelector(`[data-qid="${CSS.escape(qid)}"]`);
-      if (art) {
-        const q = qbQuestionsOf(qnqSt.nodeId).find((x) => x.id === qid);
-        const btn = art.querySelector(".q-explain-btn");
-        let exP = art.querySelector(".ex");
-        if (!isShown && q && q.exp) {
-          if (!exP) { exP = document.createElement("p"); exP.className = "ex"; art.querySelector(".body").insertBefore(exP, art.querySelector(".q-row-btns")); }
-          exP.textContent = q.exp;
-          if (btn) { btn.textContent = "Hide Explanation"; btn.classList.add("active"); }
-        } else {
-          if (exP) exP.remove();
-          if (btn) { btn.textContent = "Explanation"; btn.classList.remove("active"); }
+      const q = qb.questions.find((x) => x.id === qid);
+      if (isShown) {
+        qnqSt.explained.delete(qid);
+        qnqSt.expEdit.delete(qid);
+        if (art) {
+          const panel = art.querySelector(".q-exp");
+          if (panel) panel.remove();
+          const orphan = art.querySelector(".body > .ex");
+          if (orphan) orphan.remove();
+          const btn = art.querySelector(".q-explain-btn");
+          if (btn) btn.classList.remove("active");
         }
+      } else if (q) {
+        qnqSt.explained.add(qid);
+        const hasExp = !!(q.exp || "").trim();
+        if (!hasExp) qnqSt.expEdit.add(qid);
+        else qnqSt.expEdit.delete(qid);
+        qnqPatchExpPanel(art, q, qnqSt.expEdit.has(qid));
+        const ta = document.getElementById("qnqE-" + qid);
+        if (ta) ta.focus();
       }
       return; /* skip renderExam */
+    }
+    case "qnq-expedit": {
+      const qid = parts[1]; if (!qid) break;
+      const q = qb.questions.find((x) => x.id === qid); if (!q) break;
+      qnqSt.explained.add(qid);
+      qnqSt.expEdit.add(qid);
+      const art = document.querySelector(`[data-qid="${CSS.escape(qid)}"]`);
+      qnqPatchExpPanel(art, q, true);
+      const ta = document.getElementById("qnqE-" + qid);
+      if (ta) ta.focus();
+      return;
+    }
+    case "qnq-expcancel": {
+      const qid = parts[1]; if (!qid) break;
+      const q = qb.questions.find((x) => x.id === qid); if (!q) break;
+      qnqSt.expEdit.delete(qid);
+      const art = document.querySelector(`[data-qid="${CSS.escape(qid)}"]`);
+      const hasExp = !!(q.exp || "").trim();
+      if (!hasExp) {
+        qnqSt.explained.delete(qid);
+        if (art) {
+          const panel = art.querySelector(".q-exp");
+          if (panel) panel.remove();
+          const btn = art.querySelector(".q-explain-btn");
+          if (btn) { btn.classList.remove("active"); btn.classList.remove("has-exp"); }
+        }
+      } else {
+        qnqSt.explained.add(qid);
+        qnqPatchExpPanel(art, q, false);
+      }
+      return;
+    }
+    case "qnq-expsave": {
+      const qid = parts[1]; if (!qid) break;
+      const q = qb.questions.find((x) => x.id === qid); if (!q) break;
+      const ta = document.getElementById("qnqE-" + qid);
+      const exp = ta ? ta.value.trim() : "";
+      qbUpdateQuestion(q.id, { exp });
+      qnqSt.expEdit.delete(qid);
+      qnqSt.explained.add(qid);
+      const art = document.querySelector(`[data-qid="${CSS.escape(qid)}"]`);
+      qnqPatchExpPanel(art, q, false);
+      return;
     }
     case "qnq-submit": {
       // Score the entire subtopic scope (not only the current page) and record the attempt so
@@ -1259,6 +1357,7 @@ document.addEventListener("click", (e) => {
       qnqSt.picks = {};
       qnqSt.revealed.clear();
       qnqSt.explained.clear();
+      qnqSt.expEdit.clear();
       // Make sure Fallback tab updates immediately too.
       renderAll();
       return;

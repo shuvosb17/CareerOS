@@ -746,6 +746,22 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 18px; background: v
 .q-reveal-btn.active { background: color-mix(in srgb, var(--yellow) 30%, transparent); border-color: var(--ink-2); color: var(--ink); }
 .q-reveal-btn.active:hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .q-explain-btn:hover, .q-explain-btn.active { background: color-mix(in srgb, var(--yellow) 40%, transparent); border-color: var(--ink-2); color: var(--ink); }
+.q-explain-btn.has-exp {
+  border-color: var(--accent, var(--ink-2));
+  color: var(--accent, var(--ink));
+  background: color-mix(in srgb, var(--accent, var(--ink)) 14%, transparent);
+}
+.q-explain-btn.has-exp:hover,
+.q-explain-btn.has-exp.active {
+  background: color-mix(in srgb, var(--accent, var(--ink)) 28%, transparent);
+  border-color: var(--accent, var(--ink));
+  color: var(--accent, var(--ink));
+}
+.q-exp { margin-top: 10px; }
+.q-exp .ex { margin-top: 0; }
+.q-exp .q-link { margin-top: 4px; padding-left: 0; }
+.q-exp-acts { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.q-exp .q-ta.short { margin-top: 0; min-height: 90px; }
 .q-revealed-tag { font: 500 10px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); padding: 5px 0; }
 /* option: user-picked (before reveal) */
 .q-ro li.picked { outline: 1px solid var(--ink-3); background: color-mix(in srgb, var(--ink) 8%, transparent); cursor: pointer; }
