@@ -782,7 +782,7 @@ function qResult() {
     <div class="q-score">${sc.correct}<small>/ ${sc.total}</small></div>
     <dl class="dl">
       <div class="row"><dt class="eyebrow">Percent</dt><dd>${sc.pct}<small>%</small></dd></div>
-      <div class="row"><dt class="eyebrow">Marks</dt><dd>${fmtMarks(sc.marks)}${sc.neg ? `<small> −${sc.neg}/wrong</small>` : "<small> (no penalty)</small>"}</dd></div>
+      <div class="row"><dt class="eyebrow">Marks</dt><dd>${qFmtMarks(sc.marks)}${sc.neg ? `<small> −${sc.neg}/wrong</small>` : "<small> (no penalty)</small>"}</dd></div>
       <div class="row"><dt class="eyebrow">Wrong</dt><dd>${sc.wrong}</dd></div>
       <div class="row"><dt class="eyebrow">Skipped</dt><dd>${skippedN}</dd></div>
       <div class="row"><dt class="eyebrow">Peeked</dt><dd>${peekedN}</dd></div>
@@ -1057,11 +1057,23 @@ function renderExam() {
   if (qui.screen === "manage" && !qbTopic(qui.manage.topicId)) qui.screen = qui.manage.from === "bank" ? "bank" : "library";
   if (qui.screen === "setup" && !qui.sel.length) qui.screen = "library";
   const scr = qui.screen;
-  const body = scr === "setup" ? qSetup() : scr === "run" ? qRun() : scr === "result" ? qResult() : scr === "import" ? qImport() : scr === "manage" ? qManage() : scr === "bank" ? qBank() : qLibrary();
+  let body = "";
+  try {
+    body = scr === "setup" ? qSetup() : scr === "run" ? qRun() : scr === "result" ? qResult() : scr === "import" ? qImport() : scr === "manage" ? qManage() : scr === "bank" ? qBank() : qLibrary();
+  } catch (err) {
+    console.error("Exam screen render failed:", err);
+    qui.screen = "library";
+    body = `
+    <div class="sec-head">
+      <h2>Something went <em>wrong</em></h2>
+      <p class="lede">This screen could not be shown. Your submitted attempt is saved in Progress.</p>
+    </div>
+    <div class="q-foot left"><button class="btn" data-q="back">Back to library</button></div>`;
+  }
   const flash = qui.flash ? `<div class="q-flash ${qui.flashBad ? "bad" : ""}" role="status">${esc(qui.flash)}</div>` : "";
   const warn = qbSaveFailed ? `<div class="q-flash bad">The browser could not save (storage full or blocked). Export a backup now.</div>` : "";
   el.innerHTML = flash + warn + body;
-  if (scr === "import") qPreviewRefresh();
+  if (qui.screen === "import") qPreviewRefresh();
   if (qb.active) qEnsureTick();
 }
 
@@ -1342,7 +1354,8 @@ document.addEventListener("click", (e) => {
         };
       });
 
-      // Record and open result screen.
+      // Record and open result screen. Clear browse only after render succeeds,
+      // so a failed result paint never leaves the list with wiped answers.
       qui.result = qbRecordAttempt({
         items,
         mode: "exam",
@@ -1353,13 +1366,17 @@ document.addEventListener("click", (e) => {
       });
       qui.rf = "all";
       qui.screen = "result";
-      qbBrowseClear();
-      qnqSt.picks = {};
-      qnqSt.revealed.clear();
-      qnqSt.explained.clear();
-      qnqSt.expEdit.clear();
-      // Make sure Fallback tab updates immediately too.
-      renderAll();
+      try {
+        renderAll();
+        qbBrowseClear();
+        qnqSt.picks = {};
+        qnqSt.revealed.clear();
+        qnqSt.explained.clear();
+        qnqSt.expEdit.clear();
+      } catch (err) {
+        console.error("Result render failed after submit:", err);
+        // Attempt is already saved; leave in-progress picks intact for retry.
+      }
       return;
     }
     case "setnode": {
