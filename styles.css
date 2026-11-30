@@ -808,6 +808,13 @@ input[type="range"]::-moz-range-thumb { width: 12px; height: 18px; background: v
   font: 500 14px/1 var(--mono);
   color: var(--red);
 }
+.q-dup-mark {
+  display: block;
+  margin-top: 6px;
+  font: 700 12px/1 var(--mono);
+  letter-spacing: .04em;
+  color: var(--accent, var(--ink-2));
+}
 .q-mrow.qnq-flagged { background: color-mix(in srgb, var(--red) 6%, transparent); }
 .q-mrow.qnq-answered .no { color: var(--ink); }
 /* score banner */

@@ -54,6 +54,32 @@ const JOB_MATH_TREE = [
 ];
 const qbNorm = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 
+/** Index of a trailing (source) group, including nested brackets; -1 if none. */
+function qbSrcIndex(str) {
+  const end = String(str ?? "").trimEnd();
+  if (end.endsWith(")")) {
+    let depth = 0;
+    for (let k = end.length - 1; k >= 0; k--) {
+      if (end[k] === ")") depth++;
+      else if (end[k] === "(" && --depth === 0) return k;
+    }
+    return -1;
+  }
+  const open = end.lastIndexOf("(");
+  if (open > 0 && !end.slice(open).includes(")")) return open;
+  return -1;
+}
+
+/** Match key for parent/child duplicates: text without trailing source + sorted options. */
+function qbDupKey(q) {
+  const raw = String(q && q.q != null ? q.q : "");
+  const end = raw.trimEnd();
+  const i = qbSrcIndex(raw);
+  const body = i > 0 ? end.slice(0, i) : end;
+  const opts = (q && Array.isArray(q.opts) ? q.opts : []).map((o) => qbNorm(o)).filter(Boolean).sort();
+  return qbNorm(body) + "|" + opts.join("\u0001");
+}
+
 function qbDefault() {
   return {
     v: 9,
@@ -638,6 +664,39 @@ function qbScopeQuestions(ids) {
 const qbQuestionsOf = (tid) => qbScopeQuestions([tid]);
 const qbOwnQuestionsOf = (tid) => qb.questions.filter((q) => q.topicId === tid);
 const qbSubjectQuestions = (sid) => { const set = new Set(qbTopicsOf(sid).map((t) => t.id)); return qb.questions.filter((q) => set.has(q.topicId)); };
+
+/** Ids of own questions on parent topics in this scope that also appear in a subtopic below. */
+function qbParentDupIds(tid) {
+  const out = new Set();
+  const desc = qbDescIds(tid);
+  if (desc.length <= 1) return out;
+  const descSet = new Set(desc);
+  const byTopic = new Map();
+  qb.questions.forEach((q) => {
+    if (!descSet.has(q.topicId)) return;
+    let arr = byTopic.get(q.topicId);
+    if (!arr) byTopic.set(q.topicId, (arr = []));
+    arr.push(q);
+  });
+  desc.forEach((id) => {
+    if (!qbChildren(id).length) return;
+    const belowIds = qbDescIds(id).slice(1);
+    if (!belowIds.length) return;
+    const childKeys = new Set();
+    belowIds.forEach((cid) => {
+      (byTopic.get(cid) || []).forEach((q) => {
+        const k = qbDupKey(q);
+        if (k && k !== "|") childKeys.add(k);
+      });
+    });
+    if (!childKeys.size) return;
+    (byTopic.get(id) || []).forEach((q) => {
+      const k = qbDupKey(q);
+      if (k && childKeys.has(k)) out.add(q.id);
+    });
+  });
+  return out;
+}
 // share of the scope answered at least once (right or wrong)
 function qbProgress(tid) {
   const qs = qbQuestionsOf(tid);

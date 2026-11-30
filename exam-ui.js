@@ -226,10 +226,12 @@ function qNodeQuestions(t, col) {
   const from = qui.qpage * Q_PAGE, shown = list.slice(from, from + Q_PAGE);
   const deeper = qbChildren(t.id).length > 0;
   const sub = qnqSt.submitted;
+  const dupIds = typeof qbParentDupIds === "function" ? qbParentDupIds(t.id) : new Set();
 
   const rows = shown.map((q, i) => {
     const own = qbTopic(q.topicId), st = qb.stats[q.id];
     const flagged = qb.browse && qb.browse.flags && qb.browse.flags[q.id];
+    const isDup = dupIds.has(q.id);
     const revealed = sub || qnqSt.revealed.has(q.id);
     const expShown = sub || qnqSt.explained.has(q.id);
     const picked = qnqSt.picks[q.id]; /* index of user-selected option, or undefined */
@@ -251,8 +253,8 @@ function qNodeQuestions(t, col) {
     const expPara = q.exp && expShown ? `<p class="ex">${esc(q.exp)}</p>` : "";
     const answeredNow = typeof picked === "number";
     const flagBtn = `<button class="q-flag-btn ${flagged ? "on" : ""}" data-q="qnq-flag:${esc(q.id)}" title="Bookmark this question to revisit before submit">${flagged ? "For review ✦" : "Mark for review"}</button>`;
-    return `<article class="q-mrow${sub ? " qnq-submitted" : ""}${flagged ? " qnq-flagged" : ""}${answeredNow ? " qnq-answered" : ""}" data-qid="${esc(q.id)}">
-      <div class="no">${qPad2(from + i + 1)}${flagged ? `<span class="q-flag-mark" title="Marked for review">✦</span>` : ""}</div>
+    return `<article class="q-mrow${sub ? " qnq-submitted" : ""}${flagged ? " qnq-flagged" : ""}${answeredNow ? " qnq-answered" : ""}${isDup ? " qnq-dup" : ""}" data-qid="${esc(q.id)}">
+      <div class="no">${qPad2(from + i + 1)}${isDup ? `<span class="q-dup-mark" title="Also in a subtopic">D</span>` : ""}${flagged ? `<span class="q-flag-mark" title="Marked for review">✦</span>` : ""}</div>
       <div class="body">
         <p class="qt">${qText(q.q)}</p>
         <ol class="q-ro">${opts}</ol>
@@ -272,6 +274,7 @@ function qNodeQuestions(t, col) {
   const answeredN = list.filter((q) => typeof qnqSt.picks[q.id] === "number").length;
   const flaggedN = qb.browse && qb.browse.flags ? list.filter((q) => !!qb.browse.flags[q.id]).length : 0;
   const peekedN = qb.browse && qb.browse.peeked ? list.filter((q) => !!qb.browse.peeked[q.id]).length : 0;
+  const dupN = list.filter((q) => dupIds.has(q.id)).length;
   const neg = qb.browse ? qb.browse.neg : 0;
 
   let qtBar = "";
@@ -285,6 +288,7 @@ function qNodeQuestions(t, col) {
         <span class="qt-stat" data-qt="answered"><b>${answeredN}</b><small>/ ${list.length}</small> answered</span>
         <span class="qt-stat" data-qt="review" title="Questions you marked to revisit before submit"><b>${flaggedN}</b><small> for review</small></span>
         <span class="qt-stat" data-qt="peeked"><b>${peekedN}</b><small> peeked</small></span>
+        ${dupN ? `<span class="qt-stat" data-qt="dup" title="Parent questions that also exist in a subtopic"><b>${dupN}</b><small> duplicate</small></span>` : ""}
       </div>
       <div class="qt-bar-mid">
         <button class="btn sm ghost" data-q="qnq-jump:${nextQ ? esc(nextQ.id) : ""}:${nextPage}" data-qt="jump" ${nextQ ? "" : "disabled"}>Next unanswered</button>
@@ -868,13 +872,15 @@ function qBank() {
   const filt = [["all", "All"], ["noexp", "Missing explanation"]]
     .map(([k, l]) => `<button data-q="bankf:${k}" class="${b.filter === k ? "on" : ""}">${l}${k === "noexp" && noExp ? ` (${noExp})` : ""}</button>`).join("");
 
+  const bankDupIds = topic && typeof qbParentDupIds === "function" ? qbParentDupIds(topic.id) : new Set();
   const rows = list.map((q, i) => {
     if (qui.manage.editing === q.id) return `<article class="q-mrow"><div class="no">${qPad2(i + 1)}</div>${qEditForm(q)}</article>`;
     const t = qbTopic(q.topicId), s = t && qbSubject(t.subjectId);
     const st = qb.stats[q.id];
     const miss = !(q.exp || "").trim();
-    return `<article class="q-mrow ${miss ? "miss-exp" : ""}">
-      <div class="no">${qPad2(i + 1)}</div>
+    const isDup = bankDupIds.has(q.id);
+    return `<article class="q-mrow ${miss ? "miss-exp" : ""}${isDup ? " qnq-dup" : ""}">
+      <div class="no">${qPad2(i + 1)}${isDup ? `<span class="q-dup-mark" title="Also in a subtopic">D</span>` : ""}</div>
       <div class="body">
         <p class="qt">${qText(q.q)}</p>
         <ol class="q-ro">${q.opts.map((o, j) => `<li class="${j === q.ans ? "ok" : ""}"><span class="k">${qL(j)}</span><span class="t">${esc(o)}</span></li>`).join("")}</ol>
@@ -963,6 +969,7 @@ function qEditForm(q) {
 function qManage() {
   const t = qbTopic(qui.manage.topicId), s = qbSubject(t.subjectId), list = qbQuestionsOf(t.id);
   const col = qColor(t.subjectId);
+  const manageDupIds = typeof qbParentDupIds === "function" ? qbParentDupIds(t.id) : new Set();
   return `
   ${qBackBar(qui.manage.from === "bank" ? "Back to Questions Management" : "Back to library")}
   <div class="sec-head">
@@ -978,8 +985,9 @@ function qManage() {
     ${list.length ? list.map((q, i) => {
       if (qui.manage.editing === q.id) return `<article class="q-mrow"><div class="no">${qPad2(i + 1)}</div>${qEditForm(q)}</article>`;
       const st = qb.stats[q.id];
-      return `<article class="q-mrow">
-        <div class="no">${qPad2(i + 1)}</div>
+      const isDup = manageDupIds.has(q.id);
+      return `<article class="q-mrow${isDup ? " qnq-dup" : ""}">
+        <div class="no">${qPad2(i + 1)}${isDup ? `<span class="q-dup-mark" title="Also in a subtopic">D</span>` : ""}</div>
         <div class="body">
           <p class="qt">${qText(q.q)}</p>
           <ol class="q-ro">${q.opts.map((o, j) => `<li class="${j === q.ans ? "ok" : ""}"><span class="k">${qL(j)}</span><span class="t">${esc(o)}</span></li>`).join("")}</ol>
