@@ -465,7 +465,7 @@ function qReviewItem(it, i) {
       return `<li class="${j === it.ans ? "ok" : ""} ${j === it.pick && j !== it.ans ? "bad" : ""}"><span class="k">${qL(j)}</span><span class="t">${esc(o)}</span><em>${tag}</em></li>`;
     }).join("")}</ol>
     ${it.exp ? `<div class="q-exp"><span class="eyebrow">Explanation</span><p>${esc(it.exp)}</p></div>` : ""}
-    ${addMistake ? `<div class="q-rv-add"><button class="btn sm ghost" type="button" data-q="addmistake:${it.id}">Add to Mistake Arena</button></div>` : ""}
+    ${addMistake ? `<div class="q-rv-add"><button class="btn sm ghost" type="button" data-q="addmistake:${it.id}">Add to Fallback</button></div>` : ""}
   </article>`;
 }
 function qPctAttempt(a) { return a && a.total ? Math.round((100 * a.correct) / a.total) : 0; }
@@ -609,7 +609,7 @@ function qResult() {
     <p class="lede">${new Date(a.date).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })} · ${a.mode === "practice" ? "Practice" : "Exam"} · ${qFmt(secs)}${atLine}</p>
   </div>
   ${prevPct == null ? "" : `<p class="meta" style="margin:-10px 0 18px">Previous attempt ${prevPct}%, now ${sc.pct}%${delta === 0 ? "" : delta > 0 ? ` (+${delta})` : ` (${delta})`}</p>`}
-  ${newOpen ? `<div class="q-flash" style="margin:-10px 0 24px">+${newOpen} new mistake${newOpen === 1 ? "" : "s"} added to the Arena</div>` : ""}
+  ${newOpen ? `<div class="q-flash" style="margin:-10px 0 24px">+${newOpen} new mistake${newOpen === 1 ? "" : "s"} added to Fallback</div>` : ""}
   <div class="q-resulthead">
     <div class="q-score">${sc.correct}<small>/ ${sc.total}</small></div>
     <dl class="dl">
@@ -627,7 +627,7 @@ function qResult() {
     <button class="btn ghost" data-q="retake:${esc(a.id)}:all">Retake full paper</button>
     <button class="btn ghost" data-q="retake:${esc(a.id)}:wrong">Retake wrong + skipped</button>
     <button class="btn ghost" data-q="back2list">Back to list</button>
-    ${newOpen ? `<button class="btn ghost" type="button" data-view="arena">Go to Mistake Arena (${qbOpenCount()} open)</button>` : ""}
+    ${newOpen ? `<button class="btn ghost" type="button" data-view="arena">Go to Fallback (${qbOpenCount()} open)</button>` : ""}
     ${fightIds.length ? `<button class="btn" type="button" data-q="fightattempt">Fight these now</button>` : ""}
   </div>
   <div class="toolbar" style="margin-top:36px"><div class="seg">${seg}</div></div>
@@ -1052,7 +1052,7 @@ document.addEventListener("click", (e) => {
     }
     case "qnq-submit": {
       // Score the entire subtopic scope (not only the current page) and record the attempt so
-      // qb.stats + Mistake Arena get updated.
+      // qb.stats + Fallback mistakes get updated.
       const topicId = qnqSt.nodeId;
       const scope = topicId ? qbQuestionsOf(topicId) : [];
       if (!topicId || !scope.length) break;
@@ -1094,7 +1094,7 @@ document.addEventListener("click", (e) => {
       qnqSt.picks = {};
       qnqSt.revealed.clear();
       qnqSt.explained.clear();
-      // Make sure Mistake Arena tab updates immediately too.
+      // Make sure Fallback tab updates immediately too.
       renderAll();
       return;
     }
@@ -1246,7 +1246,7 @@ document.addEventListener("click", (e) => {
       const qid = parts[1];
       if (!qid) break;
       qbMarkMistake(qid);
-      qui.flash = "Added to Mistake Arena.";
+      qui.flash = "Added to Fallback.";
       qui.flashBad = false;
       renderAll();
       return;

@@ -14,7 +14,7 @@ const SUBJ = {
   it: { label: "IT", short: "IT", letter: "I", c: "var(--it)", on: "var(--on-it)" },
 };
 const LANES = ["math", "eng", "it"];
-const VIEWS = ["today", "it", "trail", "contents", "ledger", "shelf", "exam", "arena"];
+const VIEWS = ["today", "it", "trail", "ledger", "shelf", "exam", "arena"];
 
 // The ledger holds only what you do. Version 2 starts clean: older data came from the demo plan.
 const LEDGER_V = 2;
@@ -26,7 +26,7 @@ const state = (() => {
   } catch (e) { /* fall through to a fresh ledger */ }
   return fresh;
 })();
-const ui = { view: "today", lane: "all", resFilter: "all", drawer: null, laneScroll: null, clockAdd: null };
+const ui = { view: "today", lane: "all", resFilter: "all", drawer: null, laneScroll: null, clockAdd: null, shelfTab: "resources", fallbackTab: null };
 const save = () => {
   try { localStorage.setItem("bcs-ledger", JSON.stringify(state)); } catch (e) { /* ignore */ }
   if (window.Sync && typeof Sync.queueLedger === "function") Sync.queueLedger();
@@ -171,7 +171,7 @@ function recoveryPlan() {
   const capacity = r.dailyMins;
   const daysNeeded = backlog ? Math.ceil(backlog / capacity) : 0;
   const horizon = Math.min(7, Math.max(1, TOTAL_DAYS - DAY_NOW + 1));
-  const blocks = Array.from({ length: horizon }, (_, i) => ({ d: DAY_NOW + i, left: capacity, items: [] }));
+  const blocks = Array.from({ length: horizon }, (_, i) => ({ d: DAY_NOW + i, left: capacity, used: 0, items: [] }));
   active.forEach((item) => {
     let remaining = item.mins;
     for (const block of blocks) {
@@ -179,37 +179,146 @@ function recoveryPlan() {
       const mins = Math.min(remaining, block.left);
       block.items.push({ ...item, mins, whole: mins === item.mins });
       block.left -= mins;
+      block.used += mins;
       remaining -= mins;
     }
   });
-  const scheduled = blocks.reduce((n, b) => n + b.items.reduce((s, x) => s + x.mins, 0), 0);
-  return { all, active, deferred, backlog, capacity, daysNeeded, blocks, scheduled, unscheduled: Math.max(0, backlog - scheduled) };
+  const scheduled = blocks.reduce((n, b) => n + b.used, 0);
+  const remainingDays = Math.max(1, TOTAL_DAYS - DAY_NOW + 1);
+  const deadlineExtra = backlog ? Math.ceil(backlog / remainingDays) : 0;
+  const fitMins = Math.max(capacity, Math.ceil(backlog / Math.max(1, horizon)));
+  // Recovered vs original unfinished work on missed days (checked tasks on unfinished days).
+  let recoveredMins = 0, recoveredTasks = 0, missedTotalMins = backlog, missedTotalTasks = active.length;
+  for (let d = 1; d < TODAY; d++) {
+    if (status(d) === "done") continue;
+    LANES.forEach((subj) => tasksFor(d, subj).forEach(([title, mins], i) => {
+      if (!isChecked(d, subj, i)) return;
+      recoveredMins += mins;
+      recoveredTasks += 1;
+      missedTotalMins += mins;
+      missedTotalTasks += 1;
+    }));
+  }
+  const recoveredPct = missedTotalMins ? Math.round((100 * recoveredMins) / missedTotalMins) : 100;
+  return {
+    all, active, deferred, backlog, capacity, daysNeeded, blocks, scheduled,
+    unscheduled: Math.max(0, backlog - scheduled),
+    deadlineExtra, fitMins, recoveredMins, recoveredTasks, recoveredPct,
+    missedTotalMins, missedTotalTasks,
+  };
 }
 const recHours = (mins) => mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60 ? `${mins % 60}m` : ""}`.trim() : `${mins}m`;
 function recoveryDate(days) {
   const d = new Date(dayDate(TOTAL_DAYS).getTime() + days * DAY_MS);
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
-function recoveryPanel(where) {
+function recoveryPanel() {
   const r = recoveryState(), p = recoveryPlan();
-  const modeText = {
-    deadline: `Keep ${fmt(TOTAL_DAYS, { day: "numeric", month: "short" })}: recover about ${recHours(Math.ceil(p.backlog / Math.max(1, TOTAL_DAYS - DAY_NOW + 1)))} extra per remaining day.`,
-    sustainable: p.backlog ? `At ${recHours(p.capacity)} a day, clear the backlog in about ${p.daysNeeded} day${p.daysNeeded === 1 ? "" : "s"}; a sustainable finish is ${recoveryDate(p.daysNeeded)}.` : "No recovery work is waiting.",
-    triage: p.deferred.length ? `${recHours(p.deferred.reduce((n, x) => n + x.mins, 0))} is explicitly deferred. The remaining recovery queue takes about ${p.daysNeeded} day${p.daysNeeded === 1 ? "" : "s"}.` : "Defer only note-taking and duplicate-review tasks; core learning and practice stay in the queue.",
-  };
-  const modeButton = (id, label) => `<button class="rec-mode ${r.mode === id ? "on" : ""}" data-rec="mode:${id}">${label}</button>`;
-  const rows = p.blocks.flatMap((b) => b.items.map((x) => ({ ...x, target: b.d }))).slice(0, where === "today" ? 3 : 7);
-  const queued = rows.length ? `<div class="rec-queue">${rows.map((x) => `<div class="rec-row"><span class="rec-day">D${x.target}</span><span><b>${esc(x.title)}</b><small>${SUBJ[x.subj].short} · missed day ${x.d}</small></span><span class="rec-min">${x.mins}m</span>${x.whole ? `<button class="q-link" data-rec="complete:${x.key}">Done</button>` : ""}</div>`).join("")}</div>` : "";
+  if (!p.all.length && !p.deferred.length) {
+    return `<section class="recovery">
+      <div class="rec-empty">
+        <span class="eyebrow">Catch-up</span>
+        <h3>You are caught up</h3>
+        <p>No unfinished tasks from missed days. Keep your ${streak()}-day streak going.</p>
+      </div>
+    </section>`;
+  }
+
+  const cards = [
+    {
+      id: "deadline",
+      title: "Keep deadline",
+      promise: `Finish by ${fmt(TOTAL_DAYS, { day: "numeric", month: "short" })}`,
+      outcome: p.backlog ? `About ${recHours(p.deadlineExtra)} extra each remaining day` : "Nothing left to catch up",
+    },
+    {
+      id: "sustainable",
+      title: "Sustainable",
+      promise: `Hold ${recHours(p.capacity)} a day`,
+      outcome: p.backlog ? `Clear in about ${p.daysNeeded} day${p.daysNeeded === 1 ? "" : "s"} · finish ${recoveryDate(p.daysNeeded)}` : "Queue is clear",
+    },
+    {
+      id: "triage",
+      title: "Triage",
+      promise: "Defer low-impact work",
+      outcome: p.deferred.length
+        ? `${p.deferred.length} deferred · ${recHours(p.deferred.reduce((n, x) => n + x.mins, 0))} parked`
+        : "Park notes and duplicate review; keep learning and practice",
+    },
+  ];
+
+  const presets = [30, 45, 60, 90];
+  const schedule = p.blocks.filter((b) => b.items.length).map((b) => {
+    const usedPct = Math.min(100, Math.round((100 * b.used) / Math.max(1, p.capacity)));
+    return `<div class="rec-dayblock">
+      <header>
+        <div><b>Day ${b.d}</b><span>${fmt(b.d, { weekday: "short", day: "numeric", month: "short" })}</span></div>
+        <div class="rec-daycap"><span>${b.used}m / ${p.capacity}m</span><i style="width:${usedPct}%"></i></div>
+      </header>
+      <div class="rec-queue">${b.items.map((x) => `
+        <div class="rec-row">
+          <span class="rec-dot" style="background:${SUBJ[x.subj].c}"></span>
+          <span class="rec-main">
+            <b>${esc(x.title)}</b>
+            <small>${SUBJ[x.subj].short} · from missed day ${x.d}${x.whole ? "" : " · split"}</small>
+          </span>
+          <span class="rec-min">${x.mins}m</span>
+          ${x.whole ? `<button class="btn sm ghost" data-rec="complete:${x.key}">Done</button>` : `<span class="rec-split">Part</span>`}
+        </div>`).join("")}</div>
+    </div>`;
+  }).join("");
+
   const triage = r.mode === "triage" && p.active.filter((x) => x.low).length
-    ? `<div class="rec-defer"><span class="eyebrow">Low-impact items you may defer</span>${p.active.filter((x) => x.low).slice(0, 4).map((x) => `<button data-rec="defer:${x.key}">${esc(x.title)} <small>Day ${x.d} · ${x.mins}m</small></button>`).join("")}</div>` : "";
+    ? `<div class="rec-defer"><span class="eyebrow">Low-impact items you may defer</span><div class="rec-chips">${p.active.filter((x) => x.low).slice(0, 6).map((x) => `<button class="rec-chip" data-rec="defer:${x.key}"><b>${esc(x.title)}</b><small>Day ${x.d} · ${x.mins}m</small></button>`).join("")}</div></div>` : "";
+
   const restore = p.deferred.length
-    ? `<div class="rec-deferred"><span>${p.deferred.length} deferred item${p.deferred.length === 1 ? "" : "s"} · ${recHours(p.deferred.reduce((n, x) => n + x.mins, 0))}</span><button class="q-link" data-rec="restore:${p.deferred[0].key}">Restore next</button></div>` : "";
-  return `<section class="recovery ${where === "today" ? "rec-today" : ""}">
-    <div class="rec-head"><div><span class="eyebrow">Recovery mode</span><h3>${p.active.length ? `${p.active.length} unfinished task${p.active.length === 1 ? "" : "s"} · ${recHours(p.backlog)} to rescue` : "Your recovery queue is clear"}</h3></div><span class="rec-stamp">${p.all.length ? `${p.all.length} from missed days` : "On track"}</span></div>
-    ${p.all.length ? `<p class="rec-copy">Choose the rule for catching up. This never silently rewrites the plan; it only schedules unfinished tasks from missed days.</p>
-    <div class="rec-modes">${modeButton("deadline", "Keep deadline")}${modeButton("sustainable", "Sustainable")}${modeButton("triage", "Triage")}</div>
-    <form class="rec-cap" data-rec-form><label><span class="eyebrow">Recovery time each day</span><input name="dailyMins" type="number" min="15" max="360" step="5" value="${p.capacity}" inputmode="numeric" /> <small>minutes</small></label><button class="btn sm" type="submit">Update plan</button></form>
-    <p class="rec-result">${modeText[r.mode]}</p>${queued}${p.unscheduled ? `<p class="rec-overflow">${recHours(p.unscheduled)} remains after this week’s recovery blocks.</p>` : ""}${triage}${restore}` : `<p class="rec-copy">Finish a task from a missed day and it disappears here. The next missed day will become a small, visible recovery queue instead of silent debt.</p>`}
+    ? `<details class="rec-deferred" open>
+        <summary>${p.deferred.length} deferred · ${recHours(p.deferred.reduce((n, x) => n + x.mins, 0))}</summary>
+        <div class="rec-queue">${p.deferred.map((x) => `<div class="rec-row">
+          <span class="rec-dot" style="background:${SUBJ[x.subj].c}"></span>
+          <span class="rec-main"><b>${esc(x.title)}</b><small>${SUBJ[x.subj].short} · missed day ${x.d}</small></span>
+          <span class="rec-min">${x.mins}m</span>
+          <button class="btn sm ghost" data-rec="restore:${x.key}">Restore</button>
+        </div>`).join("")}</div>
+      </details>` : "";
+
+  return `<section class="recovery">
+    <div class="rec-head">
+      <div>
+        <span class="eyebrow">Catch-up</span>
+        <h3>Unfinished work from missed days</h3>
+        <p class="rec-copy">This never rewrites the plan. It only schedules unfinished tasks into the next few days.</p>
+      </div>
+      <span class="rec-stamp">${p.all.length} from missed days</span>
+    </div>
+    <div class="rec-stats">
+      <div class="rec-stat"><span class="eyebrow">Tasks left</span><b>${p.active.length}</b></div>
+      <div class="rec-stat"><span class="eyebrow">Time left</span><b>${recHours(p.backlog)}</b></div>
+      <div class="rec-stat"><span class="eyebrow">Recovered</span><b>${p.recoveredPct}<small>%</small></b><p>${p.recoveredTasks} task${p.recoveredTasks === 1 ? "" : "s"} already closed</p></div>
+    </div>
+    <div class="rec-progress"><i style="width:${p.recoveredPct}%"></i></div>
+    <div class="rec-cards">${cards.map((c) => `
+      <button type="button" class="rec-card ${r.mode === c.id ? "on" : ""}" data-rec="mode:${c.id}">
+        <span class="rec-card-mark" aria-hidden="true"></span>
+        <span class="eyebrow">${esc(c.title)}</span>
+        <b>${esc(c.promise)}</b>
+        <p>${esc(c.outcome)}</p>
+      </button>`).join("")}</div>
+    <div class="rec-cap">
+      <span class="eyebrow">Recovery time each day</span>
+      <div class="rec-stepper">
+        <button type="button" class="btn sm ghost" data-rec="minutes:${Math.max(15, p.capacity - 5)}" aria-label="Decrease">−</button>
+        <b>${p.capacity}<small>m</small></b>
+        <button type="button" class="btn sm ghost" data-rec="minutes:${Math.min(360, p.capacity + 5)}" aria-label="Increase">+</button>
+      </div>
+      <div class="rec-presets">${presets.map((n) => `<button type="button" class="btn sm ghost ${p.capacity === n ? "on" : ""}" data-rec="minutes:${n}">${n}m</button>`).join("")}</div>
+    </div>
+    ${schedule ? `<div class="rec-schedule"><div class="eyebrow">This week’s catch-up blocks</div>${schedule}</div>` : `<p class="rec-copy">Nothing scheduled yet. Raise daily minutes or restore deferred tasks.</p>`}
+    ${p.unscheduled ? `<div class="rec-callout">
+      <div><b>${recHours(p.unscheduled)} will not fit this week</b><p>At ${recHours(p.capacity)} a day, the remaining backlog spills past the next ${p.blocks.length} days.</p></div>
+      <button class="btn sm" type="button" data-rec="minutes:${p.fitMins}">Raise daily time to ${p.fitMins}m</button>
+    </div>` : ""}
+    ${triage}${restore}
   </section>`;
 }
 
@@ -460,7 +569,15 @@ function renderToday() {
     <div class="readout">${peekHTML(D)}</div>
   </div>
 
-  ${recoveryPanel("today")}
+  ${(() => {
+    const rp = recoveryPlan();
+    if (!rp.active.length) return "";
+    return `<button class="rec-link" type="button" data-view="arena" data-fallback="catchup">
+      <span class="eyebrow">Catch-up waiting</span>
+      <b>${rp.active.length} task${rp.active.length === 1 ? "" : "s"} · ${recHours(rp.backlog)}</b>
+      <span>Open Fallback</span>
+    </button>`;
+  })()}
   <div class="sheet">
     ${laneCol(D, "math", true)}
     ${laneCol(D, "eng", true)}
@@ -485,7 +602,7 @@ function renderToday() {
         <div class="eyebrow">Question bank</div>
         <p class="meta" style="margin-top:10px">${qb.questions.length ? `${qb.questions.length} question${qb.questions.length === 1 ? "" : "s"} in ${qb.topics.length} subtopic${qb.topics.length === 1 ? "" : "s"}. ${qb.active ? "An exam is in progress." : "Practise what you studied today."}` : "No questions yet. Paste a few to start practising."}</p>
         <button class="btn sm" type="button" data-view="exam" style="margin-top:12px">${qb.active ? "Resume exam" : "Open Exam"}</button>
-        ${qbOpenCount() ? `<p class="meta" style="margin-top:16px"><b>${qbOpenCount()}</b> open mistake${qbOpenCount() === 1 ? "" : "s"} waiting.</p><button class="btn sm ghost" type="button" data-view="arena" style="margin-top:8px">Mistake Arena</button>` : ""}
+        ${qbOpenCount() ? `<p class="meta" style="margin-top:16px"><b>${qbOpenCount()}</b> open mistake${qbOpenCount() === 1 ? "" : "s"} waiting.</p><button class="btn sm ghost" type="button" data-view="arena" data-fallback="mistakes" style="margin-top:8px">Fallback</button>` : ""}
         ${(() => {
     const s = qbSuggestions ? qbSuggestions() : null;
     const top = s && s.list && s.list[0] ? s.list[0] : null;
@@ -589,11 +706,11 @@ function toc(subj, numeral) {
   return `<div style="--c:${S.c}">
     <div class="toc-title"><span class="rn">${numeral}</span><h3>${S.label}</h3><span class="eyebrow">${U.length} units · ${Math.round((done / total) * 100)}%</span></div>${out}</div>`;
 }
-function renderContents() {
-  $("view-contents").innerHTML = `
-  <div class="sec-head">
-    <h2><em>Contents</em></h2>
-    <p class="lede">Every topic in the order you study it, with the days it occupies. A tick means finished, the highlighter means in progress. Click the dots to rate your own confidence.</p>
+function contentsHTML() {
+  return `
+  <div class="shelf-section-head">
+    <span class="eyebrow">Syllabus contents</span>
+    <p class="meta">Every topic in study order, with the days it occupies. A tick means finished; the highlighter means in progress. Click the dots to rate your confidence.</p>
   </div>
   <div class="toc-cols">${toc("math", "I.")}${toc("eng", "II.")}${toc("it", "III.")}</div>`;
 }
@@ -668,7 +785,6 @@ function renderLedger() {
     <div class="stat"><span class="eyebrow">Latest score</span><b>${latestAvg == null ? "—" : `${latestAvg}<small>%</small>`}</b><p>${gain == null ? "Needs two exams in a subject" : `${gain >= 0 ? "+" : ""}${gain} points since the first`}</p></div>
     <div class="stat"><span class="eyebrow">Streak</span><b>${streak()}<small>days</small></b><p>${missed.length} missed day${missed.length === 1 ? "" : "s"} to recover</p></div>
   </div>
-  ${recoveryPanel("ledger")}
   ${bankCoveragePanel()}
   <div class="two">
     <div class="panel"><div class="eyebrow">Weekly score, % correct · <span style="color:var(--blue)">Math</span> / <span style="color:var(--red)">English</span> / <span style="color:var(--it)">IT</span></div><h3>Is it going up?</h3>${quiz}</div>
@@ -676,7 +792,7 @@ function renderLedger() {
   </div>
   <div class="two">
     <div class="panel"><div class="eyebrow">Low confidence</div><h3>Needs another pass</h3>
-      <div class="tbl">${weak.length ? weak.map((u) => `<button class="r" data-day="${u.days[0]}"><span class="n">${pad(u.ui + 1)}</span><span><span class="t">${u.name}</span><span class="s">Studied day ${u.days[0]}–${u.days[u.days.length - 1]} · confidence ${u.conf}/5</span></span><span class="tag ${u.subj}">${SUBJ[u.subj].short}</span></button>`).join("") : '<div class="empty">Rate a finished topic 1 to 3 on the Contents page and it shows up here.</div>'}</div></div>
+      <div class="tbl">${weak.length ? weak.map((u) => `<button class="r" data-day="${u.days[0]}"><span class="n">${pad(u.ui + 1)}</span><span><span class="t">${u.name}</span><span class="s">Studied day ${u.days[0]}–${u.days[u.days.length - 1]} · confidence ${u.conf}/5</span></span><span class="tag ${u.subj}">${SUBJ[u.subj].short}</span></button>`).join("") : '<div class="empty">Rate a finished topic 1 to 3 under Shelf → Contents and it shows up here. <button class="q-link" data-view="shelf" data-shelftab="contents">Open Contents</button></div>'}</div></div>
     <div class="panel"><div class="eyebrow">Skipped</div><h3>Days to recover</h3>
       <div class="tbl">${missed.length ? missed.map((d) => `<button class="r" data-day="${d}"><span class="n">${d}</span><span><span class="t">${PLAN[d].math.name}</span><span class="s">${PLAN[d].eng.name} · ${PLAN[d].it.name} · ${fmt(d)}</span></span><span class="tag miss">Missed</span></button>`).join("") : '<div class="empty">Nothing missed. Keep going.</div>'}</div></div>
   </div>`;
@@ -684,14 +800,15 @@ function renderLedger() {
 
 /* ---------- SHELF ---------- */
 function renderShelf() {
+  if (!["resources", "contents"].includes(ui.shelfTab)) ui.shelfTab = "resources";
+  const tab = ui.shelfTab;
   const f = ui.resFilter;
   const list = allRes().filter((r) => f === "all" || r.subject === f);
   const col = { math: ["var(--blue)", "var(--on-blue)"], eng: ["var(--red)", "var(--on-red)"], it: ["var(--yellow)", "#1a1713"], all: ["var(--ink)", "var(--paper)"] };
   const hash = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
   const TY = { pdf: "PDF", book: "BOOK", video: "VID", web: "WEB", note: "NOTE" };
   const SN = { math: "Math", eng: "English", it: "IT", all: "General" };
-  $("view-shelf").innerHTML = `
-  <div class="sec-head"><h2>The <em>Shelf</em></h2><p class="lede">Everything you study from, in one place. The darker fill on each spine is how far through you are. Drag a slider to update it.</p></div>
+  const resources = `
   <div>
     <div class="toolbar">
       <div class="seg">${[["all", "All"], ["math", "Math"], ["eng", "English"], ["it", "IT"]].map(([k, l]) => `<button data-seg="resFilter:${k}" class="${f === k ? "on" : ""}">${l}</button>`).join("")}</div>
@@ -713,6 +830,13 @@ function renderShelf() {
         ${r.src ? `<a href="${esc(r.src)}" target="_blank" rel="noopener">Open</a>` : "<span></span>"}
       </div>`; }).join("")}
   </div>`;
+  $("view-shelf").innerHTML = `
+  <div class="sec-head"><h2>The <em>Shelf</em></h2><p class="lede">Resources you study from, and the full syllabus contents with day ranges and confidence.</p></div>
+  <div class="toolbar"><div class="seg">
+    <button data-seg="shelfTab:resources" class="${tab === "resources" ? "on" : ""}">Resources</button>
+    <button data-seg="shelfTab:contents" class="${tab === "contents" ? "on" : ""}">Contents</button>
+  </div></div>
+  ${tab === "contents" ? contentsHTML() : resources}`;
 }
 
 /* ---------- IT ---------- */
@@ -839,20 +963,23 @@ window.addEventListener("pagehide", clockFlush);
 /* ---------- orchestration ---------- */
 function renderAll() {
   _ur = {};
-  renderToday(); renderTrail(); renderContents(); renderLedger(); renderShelf(); renderExam(); renderArena(); renderIT(); renderDrawer();
+  renderToday(); renderTrail(); renderLedger(); renderShelf(); renderExam(); renderArena(); renderIT(); renderDrawer();
 }
 function setView(v) {
+  // Legacy hashes from the old tab layout.
+  if (v === "contents") { ui.shelfTab = "contents"; v = "shelf"; }
+  if (v === "arena") v = "arena";
   if (!VIEWS.includes(v)) v = "today";
   ui.view = v;
   document.querySelectorAll(".view").forEach((el) => el.classList.toggle("active", el.id === `view-${v}`));
   document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.view === v));
-  history.replaceState(null, "", `#${v}`);
+  history.replaceState(null, "", `#${v === "shelf" && ui.shelfTab === "contents" ? "contents" : v}`);
   window.scrollTo({ top: 0 });
   if (v === "trail") requestAnimationFrame(() => centerLane());
 }
 
 document.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-check],[data-day],[data-view],[data-seg],[data-complete],[data-close],[data-conf],[data-timer],[data-clock],[data-clockadd],[data-add],[data-saveres],[data-rec]");
+  const t = e.target.closest("[data-check],[data-day],[data-view],[data-seg],[data-complete],[data-close],[data-conf],[data-timer],[data-clock],[data-clockadd],[data-add],[data-saveres],[data-rec],[data-shelftab],[data-fallback]");
   if (!t) return;
   const ds = t.dataset;
   if (ds.check) {
@@ -868,6 +995,7 @@ document.addEventListener("click", (e) => {
     const [action, value] = ds.rec.split(":");
     const r = recoveryState();
     if (action === "mode" && ["deadline", "sustainable", "triage"].includes(value)) r.mode = value;
+    if (action === "minutes") r.dailyMins = clamp(Math.round(Number(value) || 45), 15, 360);
     if (["complete", "defer", "restore"].includes(action)) {
       const [d, subj, i] = value.split("|");
       const key = recoveryKey(+d, subj, +i);
@@ -900,20 +1028,15 @@ document.addEventListener("click", (e) => {
   } else if (ds.day) {
     const d = +ds.day; if (d >= 1 && d <= TOTAL_DAYS) openDrawer({ mode: "day", d });
   } else if (ds.view) {
+    if (ds.shelftab === "contents" || ds.shelftab === "resources") ui.shelfTab = ds.shelftab;
+    if (ds.fallback === "catchup" || ds.fallback === "mistakes") ui.fallbackTab = ds.fallback;
     setView(ds.view);
+    if (ds.view === "shelf" || ds.view === "arena") renderAll();
   } else if ("close" in ds) {
     closeDrawer();
   }
 });
 document.addEventListener("submit", (e) => {
-  const recForm = e.target.closest("[data-rec-form]");
-  if (recForm) {
-    e.preventDefault();
-    const input = recForm.elements.dailyMins;
-    recoveryState().dailyMins = clamp(Math.round(Number(input && input.value) || 45), 15, 360);
-    save(); renderAll();
-    return;
-  }
   const form = e.target.closest("[data-clockform]");
   if (!form) return;
   e.preventDefault();
@@ -941,7 +1064,7 @@ $("openToday").addEventListener("click", () => openDrawer({ mode: "day", d: DAY_
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") closeDrawer();
   const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
-  if (!typing && !e.metaKey && !e.ctrlKey && /^[1-8]$/.test(e.key)) setView(VIEWS[+e.key - 1]);
+  if (!typing && !e.metaKey && !e.ctrlKey && /^[1-7]$/.test(e.key)) setView(VIEWS[+e.key - 1]);
 });
 
 function setTheme(dark) {
@@ -957,6 +1080,8 @@ $("mastDate").textContent = `${today0.toLocaleDateString("en-GB", { weekday: "lo
 window.startCareerApp = function () {
   if (window.__careerStarted) { renderAll(); return; }
   window.__careerStarted = true;
+  const hash = location.hash.slice(1);
+  if (hash === "contents") ui.shelfTab = "contents";
   renderAll();
-  setView(location.hash.slice(1));
+  setView(hash);
 };

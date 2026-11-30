@@ -1,5 +1,5 @@
-/* Mistake Arena: every wrong answer, kept until you beat it three times in a row.
-   Data and rules live in exams.js (qbMistakes, qbWeakness, qbFinish). Drills reuse the Exam runner. */
+/* Fallback: Catch-up (missed-day recovery) + Mistakes (wrong answers until mastered).
+   Recovery data lives in app.js (recoveryPlan). Mistake data lives in exams.js. */
 
 const ar = { filter: "open", sort: "hard", subj: "", topic: "", openIds: {}, flash: "", flashBad: false };
 const AR_FIGHT_MAX = 25;
@@ -91,22 +91,12 @@ function arCard(m) {
   </article>`;
 }
 
-function renderArena() {
-  const view = document.getElementById("view-arena"); if (!view) return;
-  const n = qbOpenCount();
-  const badge = document.querySelector('.tab[data-view="arena"] em');
-  if (badge) { badge.textContent = n; badge.hidden = !n; }
-
+function arMistakesBody() {
   const seg = (k, list) => `<div class="seg">${list.map(([v, l]) => `<button data-ar="${k}:${v}" class="${ar[k] === v ? "on" : ""}">${l}</button>`).join("")}</div>`;
   const list = arScoped();
   const scopeName = ar.topic ? qTopicName(ar.topic) : ar.subj ? (qbSubject(ar.subj) || {}).name : "";
   const fightN = Math.min(AR_FIGHT_MAX, qbMistakes("open").filter((m) => (!ar.subj || m.subjectId === ar.subj) && (!ar.topic || m.q.topicId === ar.topic)).length);
-  const flash = ar.flash ? `<div class="q-flash ${ar.flashBad ? "bad" : ""}">${esc(ar.flash)}</div>` : "";
-  ar.flash = "";
-
-  view.innerHTML = `
-  <div class="sec-head"><h2>Mistake <em>Arena</em></h2><p class="lede">Every question you got wrong, kept until you beat it three times in a row. See where you are weak, read why, then fight them again.</p></div>
-  ${flash}
+  return `
   ${arSummary()}
   <div class="ar-two">
     <div>
@@ -132,10 +122,46 @@ function renderArena() {
   <div class="ar-list">${list.length ? list.map(arCard).join("") : `<div class="q-empty">${qbMistakes("all").length ? "Nothing in this view." : "No mistakes yet. Take an exam; every wrong answer lands here."}</div>`}</div>`;
 }
 
+function arFallbackTab() {
+  const backlog = typeof recoveryPlan === "function" ? recoveryPlan().active.length : 0;
+  if (ui.fallbackTab === "catchup" || ui.fallbackTab === "mistakes") return ui.fallbackTab;
+  return backlog ? "catchup" : "mistakes";
+}
+
+function renderArena() {
+  const view = document.getElementById("view-arena"); if (!view) return;
+  const openMistakes = qbOpenCount();
+  const catchupN = typeof recoveryPlan === "function" ? recoveryPlan().active.length : 0;
+  const badgeN = openMistakes + catchupN;
+  const badge = document.querySelector('.tab[data-view="arena"] em');
+  if (badge) { badge.textContent = badgeN; badge.hidden = !badgeN; }
+
+  const tab = arFallbackTab();
+  const flash = ar.flash ? `<div class="q-flash ${ar.flashBad ? "bad" : ""}">${esc(ar.flash)}</div>` : "";
+  ar.flash = "";
+
+  view.innerHTML = `
+  <div class="sec-head">
+    <h2>Fall<em>back</em></h2>
+    <p class="lede">Catch up unfinished work from missed days, and fight the questions you keep getting wrong until they stick.</p>
+  </div>
+  ${flash}
+  <div class="toolbar">
+    <div class="seg">
+      <button data-ar="ftab:catchup" class="${tab === "catchup" ? "on" : ""}">Catch-up${catchupN ? ` (${catchupN})` : ""}</button>
+      <button data-ar="ftab:mistakes" class="${tab === "mistakes" ? "on" : ""}">Mistakes${openMistakes ? ` (${openMistakes})` : ""}</button>
+    </div>
+  </div>
+  ${tab === "catchup" ? recoveryPanel() : arMistakesBody()}`;
+}
+
 document.addEventListener("click", (e) => {
   const t = e.target.closest("#view-arena [data-ar]"); if (!t) return;
   const [a, x, y] = t.dataset.ar.split(":");
   switch (a) {
+    case "ftab":
+      ui.fallbackTab = x === "catchup" ? "catchup" : "mistakes";
+      break;
     case "filter": ar.filter = x; break;
     case "sort": ar.sort = x; break;
     case "scope": ar.subj = x || ""; ar.topic = y || ""; break;
