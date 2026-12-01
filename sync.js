@@ -2,11 +2,16 @@
    Keeps in-memory qb / state; localStorage is a cache + outbox. */
 (function (global) {
   const OUTBOX_KEY = "bcs-outbox";
+  const DEAD_KEY = "bcs-outbox-dead";
   const META_KEY = "bcs-sync-meta";
+  const ATTEMPTS_KEY = "bcs-qbank-attempts";
   const SYNC_SCHEMA_V = 2;
   const BATCH = 400;
+  const ATTEMPT_CHUNK = 50;
   const LEDGER_DEBOUNCE_MS = 2500;
   const PULL_THROTTLE_MS = 15000;
+  const MAX_JOB_TRIES = 5;
+  const RETRY_BACKOFF_MS = [5000, 30000, 120000, 300000, 600000];
 
   const Sync = {
     client: null,
@@ -14,9 +19,13 @@
     workspaceId: null,
     status: "boot", // boot | need-config | need-auth | syncing | ok | offline | error
     lastError: "",
+    storageError: "",
+    syncedAttemptIds: new Set(),
+    pendingAttempts: 0,
     _ledgerTimer: null,
     _flushing: false,
     _pulling: false,
+    _flushTimer: null,
     _lastPullAt: 0,
     _lastFp: "",
     _memOutbox: null,
@@ -42,38 +51,79 @@
       localStorage.setItem(OUTBOX_KEY, JSON.stringify(trimmed));
       Sync._memOutbox = null;
     } catch (e) {
-      Sync._memOutbox = trimmed;
+      // Prefer keeping attempt jobs in localStorage; drop heavy bank jobs first.
+      const essential = trimmed.filter((j) => j && (j.type === "attempt" || j.type === "stats" || j.type === "attempts"));
+      try {
+        localStorage.setItem(OUTBOX_KEY, JSON.stringify(essential.slice(-80)));
+        Sync._memOutbox = null;
+      } catch (e2) {
+        Sync._memOutbox = essential.slice(-40);
+      }
     }
+    Sync.pendingAttempts = trimmed.filter((j) => j && (j.type === "attempt" || j.type === "attempts")).length;
   };
+
+  const deadRead = () => {
+    try { return JSON.parse(localStorage.getItem(DEAD_KEY) || "[]") || []; }
+    catch (e) { return []; }
+  };
+  const deadWrite = (arr) => {
+    try { localStorage.setItem(DEAD_KEY, JSON.stringify((arr || []).slice(-50))); }
+    catch (e) { /* ignore */ }
+  };
+
+  function jobPriority(job) {
+    if (!job) return 99;
+    if (job.type === "attempt" || job.type === "attempts") return 0;
+    if (job.type === "stats") return 1;
+    if (job.type === "subjects" || job.type === "topics" || job.type === "questions") return 2;
+    if (job.type === "qbank-full") return 8;
+    return 5;
+  }
 
   function setStatus(s, err) {
     Sync.status = s;
     if (s === "error") {
       if (err !== undefined) Sync.lastError = err || "";
-    } else {
-      Sync.lastError = "";
+    } else if (s !== "syncing") {
+      // Keep lastError visible in title while pending, but clear chip error state when ok.
+      if (s === "ok") Sync.lastError = Sync.lastError && outboxRead().length ? Sync.lastError : "";
     }
     if (s === "error" && Sync.lastError) {
       console.error("[Sync]", Sync.lastError);
     }
     const el = document.getElementById("syncChip");
     if (!el) return;
+    const pending = outboxRead().filter((j) => j && (j.type === "attempt" || j.type === "attempts" || j.type === "stats")).length;
+    Sync.pendingAttempts = pending;
     const labels = {
       boot: "Starting…",
       "need-config": "Cloud off",
       "need-auth": "Sign in",
-      syncing: "Syncing…",
-      ok: "Synced",
-      offline: "Offline",
-      error: "Sync error",
+      syncing: pending ? `Syncing ${pending}…` : "Syncing…",
+      ok: pending ? `Pending ${pending}` : (Sync.storageError ? "Local warn" : "Synced"),
+      offline: pending ? `Offline · ${pending}` : "Offline",
+      error: pending ? `Sync err · ${pending}` : "Sync error",
     };
     el.hidden = s === "need-config" && !document.getElementById("authGate");
-    el.dataset.state = s;
+    el.dataset.state = pending && s === "ok" ? "syncing" : s;
     el.textContent = labels[s] || s;
-    el.title = s === "error"
-      ? (Sync.lastError ? `${Sync.lastError} (Click to retry)` : "Sync error (Click to retry)")
-      : s === "ok" ? "Synced — click to refresh from cloud" : "";
+    const bits = [];
+    if (Sync.lastError) bits.push(Sync.lastError);
+    if (Sync.storageError) bits.push(Sync.storageError);
+    if (pending) bits.push(`${pending} report(s) waiting to upload`);
+    bits.push("Click to retry / refresh");
+    el.title = bits.join(" — ");
   }
+
+  function markAttemptsSynced(ids) {
+    (ids || []).forEach((id) => { if (id) Sync.syncedAttemptIds.add(String(id)); });
+  }
+
+  Sync.isAttemptSynced = function (id) {
+    if (!id) return false;
+    return Sync.syncedAttemptIds.has(String(id));
+  };
 
   function env() {
     const e = global.__ENV || {};
@@ -275,12 +325,16 @@
         });
         bank.attempts = [...by.values()].sort((a, b) => (b.date || 0) - (a.date || 0)).slice(0, limit);
       }
+      cloudAttempts.forEach((a) => { if (a && a.id) Sync.syncedAttemptIds.add(String(a.id)); });
     }
     bank.active = prevActive;
     bank.v = Math.max(Number(bank.v) || 0, 10);
-    try { localStorage.setItem("bcs-qbank", JSON.stringify(bank)); } catch (e) { /* cache full */ }
     try {
-      localStorage.setItem("bcs-qbank-attempts", JSON.stringify((bank.attempts || []).slice(0, typeof QB_ATTEMPT_LIMIT === "number" ? QB_ATTEMPT_LIMIT : 120)));
+      const copy = Object.assign({}, bank, { attempts: [] });
+      localStorage.setItem("bcs-qbank", JSON.stringify(copy));
+    } catch (e) { /* cache full */ }
+    try {
+      localStorage.setItem(ATTEMPTS_KEY, JSON.stringify((bank.attempts || []).slice(0, typeof QB_ATTEMPT_LIMIT === "number" ? QB_ATTEMPT_LIMIT : 120)));
     } catch (e) { /* cache full */ }
   }
 
@@ -446,10 +500,17 @@
     });
     qb.attempts.sort((a, b) => (b.date || 0) - (a.date || 0));
     qb.attempts = qb.attempts.slice(0, typeof QB_ATTEMPT_LIMIT === "number" ? QB_ATTEMPT_LIMIT : 120);
+    (cloud.attemptRows || []).forEach((r) => {
+      const id = r && ((r.data && r.data.id) || r.id);
+      if (id) Sync.syncedAttemptIds.add(String(id));
+    });
     qb.active = prevActive;
-    try { localStorage.setItem("bcs-qbank", JSON.stringify(qb)); } catch (e) { /* cache full */ }
     try {
-      localStorage.setItem("bcs-qbank-attempts", JSON.stringify((qb.attempts || []).slice(0, typeof QB_ATTEMPT_LIMIT === "number" ? QB_ATTEMPT_LIMIT : 120)));
+      const copy = Object.assign({}, qb, { attempts: [] });
+      localStorage.setItem("bcs-qbank", JSON.stringify(copy));
+    } catch (e) { /* cache full */ }
+    try {
+      localStorage.setItem(ATTEMPTS_KEY, JSON.stringify((qb.attempts || []).slice(0, typeof QB_ATTEMPT_LIMIT === "number" ? QB_ATTEMPT_LIMIT : 120)));
     } catch (e) { /* cache full */ }
   }
 
@@ -538,6 +599,8 @@
       })();
       if (localQ && Array.isArray(localQ.questions)) {
         Object.assign(qb, localQ);
+        // Attempts are stored separately — restore them after assign.
+        recoverAttemptsFromLocalSources();
         if (typeof qbSeedJobMath === "function" && !(localQ.v >= 5)) {
           qbSeedJobMath(qb);
         }
@@ -567,6 +630,7 @@
       } else {
         applyQbFromCloud(cloud.subjects, cloud.topics, cloud.questions, cloud.statsRows, cloud.attemptRows);
       }
+      try { await reconcileAttempts(cloud.attemptRows); } catch (e) { /* queued */ }
       await seedJobITIfNeeded(m);
       await seedCompFundIfNeeded(m);
       await seedSubjectITIfNeeded(m);
@@ -586,7 +650,7 @@
     }
 
     // Already migrated device: push any queued local edits first, then pull latest from cloud.
-    await flushOutbox();
+    try { await flushOutbox(); } catch (e) { /* continue to pull */ }
     const cloud = await pullAll();
 
     // One-time recovery if upgrading from v1 where SYNC ERROR / missing pull left unsynced local questions.
@@ -596,6 +660,7 @@
       if (hasLocalOnly) {
         mergeCloudIntoLocal(cloud);
         await pushFullBank();
+        try { await reconcileAttempts(cloud.attemptRows); } catch (e) { /* queued */ }
         await seedJobITIfNeeded(m);
         await seedCompFundIfNeeded(m);
         await seedSubjectITIfNeeded(m);
@@ -608,6 +673,7 @@
     if (!(m.syncV >= SYNC_SCHEMA_V)) setMeta({ syncV: SYNC_SCHEMA_V });
 
     applyQbFromCloud(cloud.subjects, cloud.topics, cloud.questions, cloud.statsRows, cloud.attemptRows);
+    try { await reconcileAttempts(cloud.attemptRows); } catch (e) { /* queued */ }
     await seedJobITIfNeeded(m);
     await seedCompFundIfNeeded(m);
     await seedSubjectITIfNeeded(m);
@@ -616,25 +682,81 @@
     Sync._lastFp = fingerprint();
   }
 
+  function mapAttemptRow(ws, uid, a) {
+    return {
+      user_id: uid,
+      workspace_id: ws,
+      id: String(a.id),
+      data: a,
+      date_ms: a.date ? Math.round(Number(a.date)) : null,
+    };
+  }
+
+  async function upsertAttemptRows(rows) {
+    if (!rows.length) return;
+    await upsertChunks("attempts", rows, "user_id,workspace_id,id");
+    markAttemptsSynced(rows.map((r) => r.id));
+    if (typeof global.onSyncPulled === "function") {
+      try { global.onSyncPulled(); } catch (e) { /* ignore */ }
+    }
+  }
+
   async function flushOutbox() {
     if (Sync._flushing || !Sync.client || !Sync.user || !Sync.workspaceId) return;
     if (!navigator.onLine) { setStatus("offline"); return; }
-    const box = outboxRead();
+    let box = outboxRead();
     if (!box.length) return;
     Sync._flushing = true;
     setStatus("syncing");
+    let hardError = null;
     try {
-      while (outboxRead().length) {
+      // Prefer attempt/stats jobs so reports never wait behind a full-bank push.
+      box = box.slice().sort((a, b) => jobPriority(a) - jobPriority(b) || (a.ts || 0) - (b.ts || 0));
+      outboxWrite(box);
+
+      let guard = 0;
+      while (outboxRead().length && guard++ < 300) {
         const next = outboxRead();
         const job = next[0];
-        await runJob(job);
-        outboxWrite(next.slice(1));
+        if (!job) { outboxWrite(next.slice(1)); continue; }
+
+        const tries = Number(job.tries) || 0;
+        const notBefore = Number(job.notBefore) || 0;
+        if (notBefore > Date.now()) {
+          // Defer: rotate to back and stop this flush pass for this job.
+          outboxWrite(next.slice(1).concat([job]));
+          break;
+        }
+
+        try {
+          await runJob(job);
+          outboxWrite(next.slice(1));
+        } catch (e) {
+          const msg = errMsg(e);
+          hardError = msg;
+          const nextTries = tries + 1;
+          if (nextTries >= MAX_JOB_TRIES) {
+            const dead = deadRead();
+            dead.push(Object.assign({}, job, { tries: nextTries, lastError: msg, deadAt: Date.now() }));
+            deadWrite(dead);
+            outboxWrite(next.slice(1));
+            console.error("[Sync] dead-lettered job", job.type, msg);
+          } else {
+            const wait = RETRY_BACKOFF_MS[Math.min(nextTries - 1, RETRY_BACKOFF_MS.length - 1)] || 600000;
+            const deferred = Object.assign({}, job, {
+              tries: nextTries,
+              lastError: msg,
+              notBefore: Date.now() + wait,
+            });
+            outboxWrite(next.slice(1).concat([deferred]));
+            console.warn("[Sync] job deferred", job.type, nextTries, msg);
+          }
+          // Continue with other jobs — never jam the whole queue.
+        }
       }
       Sync._lastFp = fingerprint();
-      setStatus("ok");
-    } catch (e) {
-      setStatus(navigator.onLine ? "error" : "offline", errMsg(e));
-      throw e;
+      if (hardError && outboxRead().length) setStatus("error", hardError);
+      else setStatus(outboxRead().length ? "syncing" : "ok", hardError || undefined);
     } finally {
       Sync._flushing = false;
     }
@@ -676,7 +798,6 @@
       try {
         await upsertChunks("questions", rows, "workspace_id,id");
       } catch (e) {
-        // Missing topic/subject in cloud (e.g. seeded topic before push): heal with full bank push.
         if (e && e.code === "23503") { await pushFullBank(); return; }
         throw e;
       }
@@ -704,14 +825,19 @@
       if (rows.length) await upsertChunks("question_stats", rows, "user_id,workspace_id,question_id");
       return;
     }
+    if (job.type === "attempt") {
+      const bank = getQb();
+      const att = (bank.attempts || []).find((a) => a && String(a.id) === String(job.id));
+      if (!att) return; // already gone locally; skip
+      await upsertAttemptRows([mapAttemptRow(ws, uid, att)]);
+      return;
+    }
     if (job.type === "attempts") {
       const rows = dedupBy(
-        (job.rows || []).filter((a) => a && a.id).map((a) => ({
-          user_id: uid, workspace_id: ws, id: String(a.id), data: a, date_ms: a.date ? Math.round(Number(a.date)) : null,
-        })),
+        (job.rows || []).filter((a) => a && a.id).map((a) => mapAttemptRow(ws, uid, a)),
         (r) => r.id
       );
-      if (rows.length) await upsertChunks("attempts", rows, "user_id,workspace_id,id");
+      if (rows.length) await upsertAttemptRows(rows);
       return;
     }
   }
@@ -731,11 +857,91 @@
         const merged = dedupBy((last.rows || []).concat(job.rows || []), (r) => r.id);
         box[box.length - 1] = { type: "stats", rows: merged, ts: job.ts };
       } else box.push(job);
+    } else if (job.type === "attempt") {
+      const i = box.findIndex((j) => j.type === "attempt" && String(j.id) === String(job.id));
+      if (i >= 0) box[i] = job; else box.push(job);
     } else {
       box.push(job);
     }
     outboxWrite(box);
     flushOutbox().catch(() => { /* status already set */ });
+  }
+
+  /** Recover attempts trapped in old bulk outbox jobs / memory / backup. */
+  function recoverAttemptsFromLocalSources() {
+    const bank = getQb();
+    if (!bank) return 0;
+    let found = [];
+    const take = (list) => {
+      (list || []).forEach((a) => { if (a && a.id && Array.isArray(a.items)) found.push(a); });
+    };
+    try {
+      const raw = JSON.parse(localStorage.getItem(ATTEMPTS_KEY) || "null");
+      if (Array.isArray(raw)) take(raw);
+    } catch (e) { /* ignore */ }
+    outboxRead().forEach((job) => {
+      if (!job) return;
+      if (job.type === "attempts") take(job.rows);
+      if (job.type === "attempt" && job.snapshot) take([job.snapshot]);
+    });
+    deadRead().forEach((job) => {
+      if (!job) return;
+      if (job.type === "attempts") take(job.rows);
+      if (job.type === "attempt" && job.snapshot) take([job.snapshot]);
+    });
+    if (!found.length) return 0;
+    const before = (bank.attempts || []).length;
+    bank.attempts = typeof qbMergeAttempts === "function"
+      ? qbMergeAttempts(bank.attempts, found)
+      : qbMergeAttemptsFallback(bank.attempts, found);
+    try {
+      localStorage.setItem(ATTEMPTS_KEY, JSON.stringify((bank.attempts || []).slice(0, typeof QB_ATTEMPT_LIMIT === "number" ? QB_ATTEMPT_LIMIT : 120)));
+    } catch (e) { /* ignore */ }
+    return Math.max(0, (bank.attempts || []).length - before);
+  }
+
+  function qbMergeAttemptsFallback(localList, remoteList) {
+    const by = new Map();
+    (localList || []).forEach((a) => { if (a && a.id) by.set(String(a.id), a); });
+    (remoteList || []).forEach((a) => {
+      if (!a || !a.id) return;
+      const id = String(a.id);
+      const prev = by.get(id);
+      if (!prev || (a.date || 0) >= (prev.date || 0)) by.set(id, a);
+    });
+    return [...by.values()].sort((a, b) => (b.date || 0) - (a.date || 0)).slice(0, 120);
+  }
+
+  /** Upload any local attempts missing from the cloud (and mark cloud ones synced). */
+  async function reconcileAttempts(cloudAttemptRows) {
+    const bank = getQb();
+    if (!bank || !Sync.user || !Sync.workspaceId) return;
+    const ws = Sync.workspaceId;
+    const uid = Sync.user.id;
+    const cloudIds = new Set();
+    (cloudAttemptRows || []).forEach((r) => {
+      const a = r && (r.data || r);
+      if (a && a.id) {
+        cloudIds.add(String(a.id));
+        Sync.syncedAttemptIds.add(String(a.id));
+      } else if (r && r.id) {
+        cloudIds.add(String(r.id));
+        Sync.syncedAttemptIds.add(String(r.id));
+      }
+    });
+    const localOnly = (bank.attempts || []).filter((a) => a && a.id && !cloudIds.has(String(a.id)));
+    for (let i = 0; i < localOnly.length; i += ATTEMPT_CHUNK) {
+      const chunk = localOnly.slice(i, i + ATTEMPT_CHUNK).map((a) => mapAttemptRow(ws, uid, a));
+      try {
+        await upsertAttemptRows(chunk);
+      } catch (e) {
+        // Queue individually so a flush can retry later without losing the rest.
+        chunk.forEach((row) => {
+          enqueue({ type: "attempt", id: row.id, ts: Date.now() });
+        });
+        throw e;
+      }
+    }
   }
 
   function flushPendingLedger() {
@@ -815,9 +1021,16 @@
     enqueue({ type: "stats", rows, ts: Date.now() });
   };
 
+  Sync.queueAttempt = function (att) {
+    if (!configured() || !Sync.user || !att || !att.id) return;
+    enqueue({ type: "attempt", id: String(att.id), ts: Date.now() });
+  };
+
   Sync.queueAttempts = function () {
     if (!configured() || !Sync.user) return;
-    enqueue({ type: "attempts", rows: (qb.attempts || []).slice(0, typeof QB_ATTEMPT_LIMIT === "number" ? QB_ATTEMPT_LIMIT : 120), ts: Date.now() });
+    (qb.attempts || []).slice(0, typeof QB_ATTEMPT_LIMIT === "number" ? QB_ATTEMPT_LIMIT : 120).forEach((a) => {
+      if (a && a.id) enqueue({ type: "attempt", id: String(a.id), ts: Date.now() });
+    });
   };
 
   /** Push queued attempts/stats soon without waiting for the next full pull. */
@@ -835,15 +1048,18 @@
     if (!configured()) return { ok: true, mode: "local" };
     if (!Sync.client || !Sync.user) return { ok: true, mode: "auth" };
     if (!navigator.onLine) { setStatus("offline"); return { ok: false, mode: "offline" }; }
-    if (Sync._pulling || Sync._flushing) return { ok: true, mode: "busy" };
+    if (Sync._pulling) return { ok: true, mode: "busy" };
     Sync._pulling = true;
     if (!quiet) setStatus("syncing");
     try {
       if (!Sync.workspaceId) await ensureWorkspace();
+      recoverAttemptsFromLocalSources();
       flushPendingLedger();
-      await flushOutbox();
+      // Flush what we can; never abort the pull if some jobs fail.
+      try { await flushOutbox(); } catch (e) { /* continue */ }
       const cloud = await pullAll();
       applyQbFromCloud(cloud.subjects, cloud.topics, cloud.questions, cloud.statsRows, cloud.attemptRows);
+      try { await reconcileAttempts(cloud.attemptRows); } catch (e) { /* queued for retry */ }
       await seedJobITIfNeeded(meta());
       await seedCompFundIfNeeded(meta());
       await seedSubjectITIfNeeded(meta());
@@ -852,7 +1068,7 @@
       const fp = fingerprint();
       const changed = fp !== Sync._lastFp;
       Sync._lastFp = fp;
-      setStatus("ok");
+      setStatus(outboxRead().length ? "syncing" : "ok");
       if (changed && typeof global.onSyncPulled === "function") global.onSyncPulled();
       return { ok: true, changed, mode: "cloud" };
     } catch (e) {
@@ -885,8 +1101,9 @@
       Sync.user = session.user;
       setStatus("syncing");
       await ensureWorkspace();
+      recoverAttemptsFromLocalSources();
       await syncOnBoot();
-      setStatus("ok");
+      setStatus(outboxRead().length ? "syncing" : "ok");
       return { ok: true, mode: "cloud" };
     } catch (e) {
       setStatus(navigator.onLine ? "error" : "offline", errMsg(e));

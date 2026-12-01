@@ -744,8 +744,10 @@ function qProgress() {
   const emptyHint = counts.all && !atts.length
     ? `<div class="q-empty">No attempts in <b>${esc(scopeLabel)}</b>. <button class="q-link" data-q="progscope:all">Show all ${counts.all} attempt${counts.all === 1 ? "" : "s"}</button></div>`
     : `<div class="q-empty">No attempts yet. Open a topic, answer questions, and press <b>Submit</b> to save a report here.</div>`;
+  const exportBtn = `<div class="q-prog-export"><button type="button" class="btn sm ghost" data-q="exportattempts">Export reports</button></div>`;
   return `<section class="q-section" style="margin-top:0">
     ${filterRow}
+    ${exportBtn}
     <div class="stats q-bank-stats">
       <div class="stat"><span class="eyebrow">Attempts</span><b>${atts.length}</b><p>${groups.length} paper group${groups.length === 1 ? "" : "s"}</p></div>
       <div class="stat"><span class="eyebrow">Average score</span><b>${atts.length ? `${avg}<small>%</small>` : "—"}</b><p>${esc(acrossNote)}</p></div>
@@ -787,13 +789,16 @@ function qProgress() {
       <div class="q-at-rows">${g.chain.slice().reverse().map((a, idx, arr) => {
         const prev = arr[idx + 1];
         const delta = prev ? (qPctAttempt(a) - qPctAttempt(prev)) : null;
-        return `<button class="q-at-row" data-q="review:${esc(a.id)}" title="Open full result report">
+        const synced = window.Sync && typeof Sync.isAttemptSynced === "function" && Sync.isAttemptSynced(a.id);
+        const syncLabel = synced ? "Synced" : "On this device only";
+        return `<button class="q-at-row" data-q="review:${esc(a.id)}" title="Open full result report · ${syncLabel}">
           <span>${new Date(a.date).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}</span>
           <span>${qPctAttempt(a)}%</span>
           <span>${qFmtMarks(a.marks)}</span>
           <span>${a.wrong || 0}/${a.skipped || 0}</span>
           <span>${qFmt(a.secs || 0)}</span>
           <span>${delta == null ? "—" : delta > 0 ? `+${delta}` : String(delta)}</span>
+          <span class="q-sync-tag ${synced ? "ok" : "local"}">${synced ? "Synced" : "Local"}</span>
         </button>`;
       }).join("")}</div>
     </article>`;
@@ -804,12 +809,13 @@ function qResult() {
   const a = qui.result;
   let items = a.items || [];
   // Compact attempts store only pick/ans; hydrate q text + options for review.
-  if (a.compact) {
+  const needsHydrate = a.compact || items.some((it) => !Array.isArray(it.opts) || it.q == null);
+  if (needsHydrate) {
     const qMap = new Map(qb.questions.map((q) => [q.id, q]));
     items = items.map((it) => {
       const q = qMap.get(it.id);
       if (!q) return it;
-      return { ...it, q: q.q, opts: q.opts, exp: q.exp || "" };
+      return { ...it, q: q.q, opts: q.opts, exp: q.exp || "", topicId: it.topicId || q.topicId };
     });
   }
   items = items.map((it) => ({ ...it, peeked: !!it.peeked }));
@@ -841,12 +847,17 @@ function qResult() {
   const fightIds = items.filter((it) => it.pick != null && it.pick !== it.ans).map((it) => it.id);
   const ord = qbAttemptOrdinal(a);
   const atLine = ord.total > 1 ? ` · Attempt ${ord.index} of ${ord.total}` : "";
+  const synced = window.Sync && typeof Sync.isAttemptSynced === "function" && Sync.isAttemptSynced(a.id);
+  const syncNote = synced
+    ? `<p class="meta q-sync-note ok">Report saved · Synced to cloud</p>`
+    : `<p class="meta q-sync-note local">Report saved on this device${window.Sync && Sync.configured && Sync.configured() && Sync.user ? " · uploading…" : " · sign in to sync across browsers"}</p>`;
   return `
   ${qBackBar("Back to list")}
   <div class="sec-head">
     <h2>The <em>result</em></h2>
     <p class="lede">${new Date(a.date).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })} · ${a.mode === "practice" ? "Practice" : "Exam"} · ${qFmt(secs)}${atLine}</p>
   </div>
+  ${syncNote}
   ${prevPct == null ? "" : `<p class="meta" style="margin:-10px 0 18px">Previous attempt ${prevPct}%, now ${sc.pct}%${delta === 0 ? "" : delta > 0 ? ` (+${delta})` : ` (${delta})`}</p>`}
   ${newOpen ? `<div class="q-flash" style="margin:-10px 0 24px">+${newOpen} new mistake${newOpen === 1 ? "" : "s"} added to Fallback</div>` : ""}
   <div class="q-resulthead">
@@ -1741,6 +1752,19 @@ document.addEventListener("click", (e) => {
       qDownload(`bcs-question-bank-${qDay()}.json`, qbExportJSON(), "application/json");
       qFlash(`Exported ${qPlural(qb.questions.length, "question")}.`);
       break;
+    case "exportattempts": {
+      const rows = (qb.attempts || []).slice();
+      if (!rows.length) { qFlash("No reports to export yet.", true); break; }
+      const payload = JSON.stringify({
+        app: "bcs-attempts",
+        v: 1,
+        exported: new Date().toISOString(),
+        attempts: rows,
+      }, null, 1);
+      qDownload(`bcs-exam-reports-${qDay()}.json`, payload, "application/json");
+      qFlash(`Exported ${qPlural(rows.length, "report")}.`);
+      break;
+    }
     case "impfile": {
       qui.impMode = parts[1];
       const f = document.getElementById("qFile");

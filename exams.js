@@ -37,7 +37,22 @@ function qbWriteAttemptBackup(list) {
   try {
     const rows = (list || []).filter((a) => a && a.id).slice(0, QB_ATTEMPT_LIMIT);
     localStorage.setItem(QB_ATTEMPTS_KEY, JSON.stringify(rows));
-  } catch (e) { /* quota */ }
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+/** Compact attempt items for durable storage (hydrate from the bank when reviewing). */
+function qbCompactAttemptItems(items) {
+  return (items || []).map((it) => ({
+    id: it.id,
+    topicId: it.topicId,
+    pick: it.pick,
+    ans: it.ans,
+    flag: !!it.flag,
+    peeked: !!it.peeked,
+  }));
 }
 
 /* Job Solution > Math as a tree of question scopes. official = count from the source screenshots.
@@ -484,14 +499,17 @@ const qb = (() => {
 
 let qbSaveFailed = false;
 function qbSave(localOnly) {
+  // Attempts live in their own key so a huge question bank never blocks report saves.
+  const attemptsOk = qbWriteAttemptBackup(qb.attempts);
   try {
-    localStorage.setItem(QB_KEY, JSON.stringify(qb));
-    qbWriteAttemptBackup(qb.attempts);
-    qbSaveFailed = false;
+    const copy = Object.assign({}, qb, { attempts: [] });
+    localStorage.setItem(QB_KEY, JSON.stringify(copy));
+    qbSaveFailed = !attemptsOk;
   } catch (e) {
-    // If the full bank is too large, still try to keep attempt reports.
     qbSaveFailed = true;
-    try { qbWriteAttemptBackup(qb.attempts); } catch (e2) { /* ignore */ }
+  }
+  if (window.Sync) {
+    Sync.storageError = qbSaveFailed ? (attemptsOk ? "Bank cache full" : "Storage full — reports may not persist offline") : "";
   }
   if (!localOnly && window.Sync && typeof Sync.queueQbank === "function") Sync.queueQbank();
   return !qbSaveFailed;
@@ -1037,21 +1055,8 @@ function qbRecordAttempt(o) {
 
   const newOpenIds = ids.filter((id) => qbIsOpen(qb.stats[id]) && !openBefore.has(id));
 
-  // Compact storage for big tests: keep only what's needed to score + hydrate from the bank when reviewing.
-  const compact = items.length > 60;
-  const attItems = compact
-    ? items.map((it) => ({ id: it.id, topicId: it.topicId, pick: it.pick, ans: it.ans, flag: it.flag, peeked: !!it.peeked }))
-    : items.map((it) => ({
-      id: it.id,
-      topicId: it.topicId,
-      q: it.q,
-      opts: it.opts,
-      ans: it.ans,
-      exp: it.exp,
-      pick: it.pick,
-      flag: it.flag,
-      peeked: !!it.peeked,
-    }));
+  // Always compact: full question text hydrates from the bank on review.
+  const attItems = qbCompactAttemptItems(items);
 
   // Stamp subject at record time so Progress still works if topics are renamed/moved later.
   let subjectId = null;
@@ -1080,7 +1085,7 @@ function qbRecordAttempt(o) {
     secs: Math.max(0, Math.round((end - startedAt) / 1000)),
     neg,
     marks: sc.marks,
-    compact,
+    compact: true,
     newOpen: newOpenIds.length,
     newOpenIds,
     items: attItems,
@@ -1093,11 +1098,9 @@ function qbRecordAttempt(o) {
   qbSave(true);
   if (window.Sync) {
     if (typeof Sync.queueStats === "function") Sync.queueStats(ids);
-    if (typeof Sync.queueAttempts === "function") Sync.queueAttempts();
+    if (typeof Sync.queueAttempt === "function") Sync.queueAttempt(att);
+    else if (typeof Sync.queueAttempts === "function") Sync.queueAttempts();
     if (typeof Sync.flushSoon === "function") Sync.flushSoon();
-    else if (typeof Sync.syncNow === "function") {
-      try { Sync.syncNow({ quiet: true }); } catch (e) { /* offline ok */ }
-    }
   }
   return att;
 }
