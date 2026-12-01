@@ -405,7 +405,9 @@ function qTreeLibrary(subj, col) {
   }
   const body = tab === "q" && node
     ? qNodeQuestions(node, col)
-    : `<div class="q-ngrid">${kids.map(qNodeCard).join("") || `<div class="q-empty">Nothing here yet. Add the first subtopic below.</div>`}</div>`;
+    : `<div class="q-ngrid">${kids.map(qNodeCard).join("") || `<div class="q-empty">${node
+      ? `No subtopics in ${esc(node.name)} yet. Add the first one below, or open All Questions to paste here.`
+      : `No topics in ${esc(subj.name)} yet. Add the first topic below, then paste questions or nest subtopics inside it.`}</div>`}</div>`;
   return `${qCrumb(subj)}${head}${body}
   <div class="q-newtopic">
     <input id="qNewTopic" placeholder="${node ? `New subtopic inside ${esc(node.name)}` : "New topic"}" maxlength="120" autocomplete="off" />
@@ -432,8 +434,6 @@ function qLibrary() {
   if (!qbSubject(qui.subj)) qui.subj = qb.subjects[0] ? qb.subjects[0].id : null;
   const subj = qbSubject(qui.subj);
   const col = qColor(qui.subj);
-  const topics = subj ? qbTopicsOf(subj.id) : [];
-  const subjQ = subj ? qbSubjectQuestions(subj.id).length : 0;
   const selQ = qbScopeQuestions(qui.sel).length;
   const act = qb.active;
   const resume = act ? `
@@ -451,24 +451,12 @@ function qLibrary() {
     </button><button class="btn sm ghost" data-q="retake:${esc(a.id)}:all">Retake</button></div>`;
   }).join("");
 
-  const bodyMain = `${subj && qbHasTree(subj.id) ? qTreeLibrary(subj, col) : subj ? `
-  <div class="q-subhead" style="--c:${col.c}">
-    <div><h3>${esc(subj.name)}</h3><span class="eyebrow">${qPlural(topics.length, "subtopic")} · ${qPlural(subjQ, "question")}</span></div>
-    <div class="q-subacts">
-      ${topics.length ? `<button class="q-link" data-q="selall">Select all</button>` : `<button class="q-link" data-q="delsubj:${esc(subj.id)}">Delete subject</button>`}
-    </div>
-  </div>
-  <div class="q-topics">
-    ${topics.length ? topics.map((t) => qTopicRow(t, col)).join("") : `<div class="q-empty">No subtopics in ${esc(subj.name)} yet. Add the first one below, then paste questions into it.</div>`}
-  </div>
-  <div class="q-newtopic">
-    <input id="qNewTopic" placeholder="New subtopic, e.g. Percentage" maxlength="80" autocomplete="off" />
-    <button class="btn sm" data-q="newtopic">Add subtopic</button>
-  </div>` : `<div class="q-empty">No subjects. Add one to begin.</div>`}
+  // Same card grid for every subject (Job Solution, Math, English, IT, custom).
+  const bodyMain = `${subj ? qTreeLibrary(subj, col) : `<div class="q-empty">No subjects. Add one to begin.</div>`}
   ${qb.questions.length ? "" : `
   <div class="q-start">
     <span class="eyebrow">How it works</span>
-    <ol><li>Add a subtopic (for example Percentage).</li><li>Press <b>Add</b> on it and paste your questions. A live preview shows what was understood.</li><li>Tick one or more subtopics and press <b>Set up exam</b>.</li></ol>
+    <ol><li>Add a topic (for example Percentage).</li><li>Open it and press <b>Add questions</b>, or nest subtopics first.</li><li>Use All Questions / Random Quiz / Set up exam on a card.</li></ol>
   </div>`}
   ${hist ? `<section class="q-section"><div class="eyebrow">Recent attempts</div><div class="q-hists">${hist}</div></section>` : ""}
   ${qui.sel.length ? `
@@ -1514,7 +1502,7 @@ document.addEventListener("click", (e) => {
     case "clear": qui.sel = []; break;
     case "newtopic": {
       const inp = document.getElementById("qNewTopic");
-      const id = qbAddTopic(qui.subj, inp ? inp.value : "", qbHasTree(qui.subj) ? qui.nodeId : null);
+      const id = qbAddTopic(qui.subj, inp ? inp.value : "", qui.nodeId || null);
       if (!id) qFlash("Type a subtopic name first.", true); else qFlash("Subtopic added. Press Add on it to paste questions.");
       break;
     }
