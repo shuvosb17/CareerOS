@@ -552,15 +552,15 @@ function qRun() {
       ${fb}
       <div class="q-nav">
         <button class="btn ghost" data-q="prev" ${s.cur === 0 ? "disabled" : ""}>Previous</button>
-        <button class="btn ghost ${it.flag ? "flagged" : ""}" data-q="flag">${it.flag ? "Flagged" : "Flag for review"}</button>
+        <button class="btn ghost ${it.flag ? "flagged" : ""}" data-q="flag">${it.flag ? "Marked for review" : "Mark for review"}</button>
         ${last ? `<button class="btn" data-q="submit">Submit</button>` : `<button class="btn" data-q="next">Next</button>`}
       </div>
-      <p class="q-keys">Keys: A to D answer · arrows move · F flags</p>
+      <p class="q-keys">Keys: A to D answer · arrows move · F marks for review</p>
     </div>
     <aside class="q-side">
       <div class="eyebrow">Questions</div>
       <div class="q-pal">${pal}</div>
-      <div class="q-leg"><span><i class="done"></i>Answered</span><span><i class="flg"></i>Flagged</span><span><i class="cur"></i>Here</span></div>
+      <div class="q-leg"><span><i class="done"></i>Answered</span><span><i class="flg"></i>For review</span><span><i class="cur"></i>Here</span></div>
     </aside>
   </div>`;
 }
@@ -610,7 +610,7 @@ function qSubmit() {
   const s = qb.active; if (!s) return;
   const left = s.items.filter((x) => x.pick == null).length;
   const fl = s.items.filter((x) => x.flag).length;
-  const msg = left || fl ? `${left ? qPlural(left, "question") + " unanswered" : ""}${left && fl ? " and " : ""}${fl ? qPlural(fl, "question") + " flagged" : ""}. Submit anyway?` : "Submit your paper?";
+  const msg = left || fl ? `${left ? qPlural(left, "question") + " unanswered" : ""}${left && fl ? " and " : ""}${fl ? qPlural(fl, "question") + " marked for review" : ""}. Submit anyway?` : "Submit your paper?";
   if (confirm(msg)) qFinishRun(false);
 }
 
@@ -623,7 +623,7 @@ function qReviewItem(it, i) {
   const open = qbIsOpen(st);
   const addMistake = !open && (it.pick == null || isPeeked || it.pick === it.ans);
   return `<article class="q-rv ${status}">
-    <header><span class="no">${qPad2(i + 1)}</span><span class="q-st ${status}">${label}</span>${it.flag ? `<span class="q-st flg">Flagged</span>` : ""}<span class="tp">${esc(qTopicName(it.topicId))}</span></header>
+    <header><span class="no">${qPad2(i + 1)}</span><span class="q-st ${status}">${label}</span>${it.flag ? `<span class="q-st flg">For review</span>` : ""}<span class="tp">${esc(qTopicName(it.topicId))}</span></header>
     <p class="qt">${qText(it.q)}</p>
     <ol class="q-ro">${it.opts.map((o, j) => {
       const tag = j === it.ans && j === it.pick ? "Correct, your answer" : j === it.ans ? (isPeeked ? "Correct (peeked)" : "Correct") : j === it.pick ? "Your answer" : "";
@@ -733,7 +733,10 @@ function qProgress() {
   const emptyHint = counts.all && !atts.length
     ? `<div class="q-empty">No attempts in <b>${esc(scopeLabel)}</b>. <button class="q-link" data-q="progscope:all">Show all ${counts.all} attempt${counts.all === 1 ? "" : "s"}</button></div>`
     : `<div class="q-empty">No attempts yet. Open a topic, answer questions, and press <b>Submit</b> to save a report here.</div>`;
-  const exportBtn = `<div class="q-prog-export"><button type="button" class="btn sm ghost" data-q="exportattempts">Export reports</button></div>`;
+  const exportBtn = `<div class="q-prog-export">
+    <button type="button" class="btn sm ghost" data-q="exportattempts">Export reports (JSON)</button>
+    <button type="button" class="btn sm" data-q="reportpdfall" ${atts.length ? "" : "disabled"}>Export all as PDF</button>
+  </div>`;
   return `<section class="q-section" style="margin-top:0">
     ${filterRow}
     ${exportBtn}
@@ -787,15 +790,18 @@ function qProgress() {
         const delta = prev ? (qPctAttempt(a) - qPctAttempt(prev)) : null;
         const synced = window.Sync && typeof Sync.isAttemptSynced === "function" && Sync.isAttemptSynced(a.id);
         const syncLabel = synced ? "Synced" : "On this device only";
-        return `<button class="q-at-row" data-q="review:${esc(a.id)}" title="Open full result report · ${syncLabel}">
-          <span>${new Date(a.date).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}</span>
-          <span>${qPctAttempt(a)}%</span>
-          <span>${qFmtMarks(a.marks)}</span>
-          <span>${a.wrong || 0}/${a.skipped || 0}</span>
-          <span>${qFmt(a.secs || 0)}</span>
-          <span>${delta == null ? "—" : delta > 0 ? `+${delta}` : String(delta)}</span>
-          <span class="q-sync-tag ${synced ? "ok" : "local"}">${synced ? "Synced" : "Local"}</span>
-        </button>`;
+        return `<div class="q-at-row-wrap">
+          <button class="q-at-row" data-q="review:${esc(a.id)}" title="Open full result report · ${syncLabel}">
+            <span>${new Date(a.date).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}</span>
+            <span>${qPctAttempt(a)}%</span>
+            <span>${qFmtMarks(a.marks)}</span>
+            <span>${a.wrong || 0}/${a.skipped || 0}</span>
+            <span>${qFmt(a.secs || 0)}</span>
+            <span>${delta == null ? "—" : delta > 0 ? `+${delta}` : String(delta)}</span>
+            <span class="q-sync-tag ${synced ? "ok" : "local"}">${synced ? "Synced" : "Local"}</span>
+          </button>
+          <button type="button" class="btn sm ghost" data-q="reportpdf:${esc(a.id)}" title="Download PDF report">PDF</button>
+        </div>`;
       }).join("")}</div>
     </article>`;
   }).join("") || emptyHint}</div>
@@ -817,8 +823,12 @@ function qResult() {
   items = items.map((it) => ({ ...it, peeked: !!it.peeked }));
   const neg = typeof a.neg === "number" ? a.neg : 0;
   const sc = qbScore(items, neg);
-  const redo = items.filter((x) => x.pick !== x.ans).length;
+  const redo = items.filter((x) => x.pick != null && x.pick !== x.ans).length;
   const f = qui.rf;
+  const peekedN = items.filter((it) => it.pick == null && !!it.peeked).length;
+  const skippedN = items.filter((it) => it.pick == null && !it.peeked).length;
+  const flaggedN = items.filter((it) => !!it.flag).length;
+  const wrongN = items.filter((it) => it.pick != null && it.pick !== it.ans).length;
   const list = items.map((it, i) => ({ it, i })).filter(({ it }) =>
     f === "wrong" ? it.pick != null && it.pick !== it.ans
       : f === "peeked" ? !!it.peeked
@@ -829,11 +839,20 @@ function qResult() {
     const b = sc.byTopic[tid];
     return `<div class="q-bt"><span class="nm">${esc(qTopicName(tid))}</span><span class="bar"><i style="width:${b.total ? (100 * b.correct) / b.total : 0}%"></i></span><span class="v">${b.correct}/${b.total}</span></div>`;
   }).join("");
-  const seg = [["all", "All"], ["wrong", "Wrong"], ["skip", "Skipped"], ["peeked", "Peeked"], ["flag", "Flagged"]]
-    .map(([k, l]) => `<button data-q="rf:${k}" class="${f === k ? "on" : ""}">${l}</button>`).join("");
+  const tabCounts = {
+    all: items.length,
+    wrong: wrongN,
+    skip: skippedN,
+    peeked: peekedN,
+    flag: flaggedN,
+  };
+  const seg = [["all", "All"], ["wrong", "Wrong"], ["skip", "Skipped"], ["peeked", "Peeked"], ["flag", "For review"]]
+    .map(([k, l]) => {
+      const n = tabCounts[k] || 0;
+      const label = n ? `${l} (${n})` : l;
+      return `<button data-q="rf:${k}" class="${f === k ? "on" : ""}${k === "flag" ? " q-rf-review" : ""}">${label}</button>`;
+    }).join("");
 
-  const peekedN = items.filter((it) => it.pick == null && !!it.peeked).length;
-  const skippedN = items.filter((it) => it.pick == null && !it.peeked).length;
   const secs = a.secs || 0;
   const pace = sc.total ? Math.round(secs / sc.total) : 0;
   const prev = qbPrevAttempt(a.topicIds, a.id);
@@ -841,12 +860,16 @@ function qResult() {
   const delta = prevPct == null ? null : sc.pct - prevPct;
   const newOpen = a.newOpen || 0;
   const fightIds = items.filter((it) => it.pick != null && it.pick !== it.ans).map((it) => it.id);
+  const markedIds = items.filter((it) => !!it.flag).map((it) => it.id);
   const ord = qbAttemptOrdinal(a);
   const atLine = ord.total > 1 ? ` · Attempt ${ord.index} of ${ord.total}` : "";
   const synced = window.Sync && typeof Sync.isAttemptSynced === "function" && Sync.isAttemptSynced(a.id);
   const syncNote = synced
     ? `<p class="meta q-sync-note ok">Report saved · Synced to cloud</p>`
     : `<p class="meta q-sync-note local">Report saved on this device${window.Sync && Sync.configured && Sync.configured() && Sync.user ? " · uploading…" : " · sign in to sync across browsers"}</p>`;
+  const emptyMsg = f === "flag"
+    ? "No questions marked for review in this paper."
+    : "Nothing in this filter.";
   return `
   ${qBackBar("Back to list")}
   <div class="sec-head">
@@ -872,11 +895,15 @@ function qResult() {
     <button class="btn" data-q="retry" ${redo ? "" : "disabled"}>Retry ${redo ? qPlural(redo, "missed question") : "wrong only"}</button>
     <button class="btn ghost" data-q="retake:${esc(a.id)}:all">Retake full paper</button>
     <button class="btn ghost" data-q="retake:${esc(a.id)}:wrong">Retake wrong + skipped</button>
+    <button class="btn ghost" data-q="reportpdf">Download PDF</button>
     ${newOpen ? `<button class="btn ghost" type="button" data-view="arena">Go to Fallback (${qbOpenCount()} open)</button>` : ""}
     ${fightIds.length ? `<button class="btn" type="button" data-q="fightattempt">Fight these now</button>` : ""}
   </div>
-  <div class="toolbar" style="margin-top:36px"><div class="seg">${seg}</div></div>
-  <div class="q-reviews">${list.length ? list.map(({ it, i }) => qReviewItem(it, i)).join("") : `<div class="q-empty">Nothing in this filter.</div>`}</div>`;
+  <div class="toolbar q-rf-bar" style="margin-top:36px">
+    <div class="seg">${seg}</div>
+    ${f === "flag" && markedIds.length ? `<button class="btn sm ghost" data-q="retrymarked">Retry marked questions</button>` : ""}
+  </div>
+  <div class="q-reviews">${list.length ? list.map(({ it, i }) => qReviewItem(it, i)).join("") : `<div class="q-empty">${emptyMsg}</div>`}</div>`;
 }
 
 /* ---------- IMPORTER ---------- */
@@ -1740,12 +1767,38 @@ document.addEventListener("click", (e) => {
     }
     case "retry": {
       const at = qui.result; if (!at) break;
-      const ids = at.items.filter((x) => x.pick !== x.ans).map((x) => x.id);
+      const ids = at.items.filter((x) => x.pick != null && x.pick !== x.ans).map((x) => x.id);
       const s = qbBuildSession({ topicIds: at.topicIds, onlyIds: ids, count: 0, shuffleQ: qui.setup.shuffleQ, shuffleO: qui.setup.shuffleO, mins: 0, mode: at.mode });
       if (!s) { qFlash("Those questions no longer exist in the bank.", true); break; }
       if (qb.active && !confirm("Replace the exam that is in progress?")) return;
       qb.active = s; qbSave(true); qEnsureTick(); qui.screen = "run";
       break;
+    }
+    case "retrymarked": {
+      const at = qui.result; if (!at) break;
+      const ids = (at.items || []).filter((x) => !!x.flag).map((x) => x.id);
+      if (!ids.length) { qFlash("No questions marked for review in this paper.", true); break; }
+      const s = qbBuildSession({ topicIds: at.topicIds, onlyIds: ids, count: 0, shuffleQ: qui.setup.shuffleQ, shuffleO: qui.setup.shuffleO, mins: 0, mode: at.mode || "practice" });
+      if (!s) { qFlash("Those questions no longer exist in the bank.", true); break; }
+      if (qb.active && !confirm("Replace the exam that is in progress?")) return;
+      qb.active = s; qbSave(true); qEnsureTick(); qui.screen = "run";
+      break;
+    }
+    case "reportpdf": {
+      const id = parts[1];
+      const att = id ? (qb.attempts || []).find((x) => x.id === id) : qui.result;
+      if (!att) { qFlash("No report to export.", true); break; }
+      if (typeof qReportOpen !== "function") { qFlash("PDF report module missing.", true); break; }
+      if (!qReportOpen(att)) qFlash("Allow pop-ups to save the PDF.", true);
+      return;
+    }
+    case "reportpdfall": {
+      const scope = qui.progScope || "all";
+      const rows = (qb.attempts || []).filter((a) => qAttemptInSubjectProgress(a, scope));
+      if (!rows.length) { qFlash("No reports in this filter.", true); break; }
+      if (typeof qProgressReportOpen !== "function") { qFlash("PDF report module missing.", true); break; }
+      if (!qProgressReportOpen(rows, qProgScopeLabel(scope))) qFlash("Allow pop-ups to save the PDF.", true);
+      return;
     }
     case "export":
       qDownload(`bcs-question-bank-${qDay()}.json`, qbExportJSON(), "application/json");
