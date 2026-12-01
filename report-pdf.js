@@ -118,12 +118,7 @@ h1,h2,h3,h4 { font-family: "Fraunces", "Noto Serif Bengali", Georgia, serif; fon
   padding: 18px; border: 1px solid #1a1713; background: #faf6ec; margin-bottom: 16px;
 }
 .ring-wrap { position: relative; width: 120px; height: 120px; margin: 0 auto; }
-.ring-wrap svg { width: 120px; height: 120px; transform: rotate(-90deg); }
-.ring-wrap .pct {
-  position: absolute; inset: 0; display: grid; place-items: center;
-  font: 300 28pt/1 "Fraunces", Georgia, serif; letter-spacing: -.04em;
-}
-.ring-wrap .pct small { display: block; font: 500 8pt "DM Mono", monospace; letter-spacing: .08em; text-transform: uppercase; color: #6b6458; margin-top: 4px; }
+.ring-wrap svg { display: block; width: 120px; height: 120px; }
 .hero-copy h2 { font-size: 22pt; line-height: 1.05; }
 .grade {
   display: inline-block; margin-top: 8px; padding: 4px 10px;
@@ -219,13 +214,23 @@ h1,h2,h3,h4 { font-family: "Fraunces", "Noto Serif Bengali", Georgia, serif; fon
   }
 
   function ringSvg(pct) {
+    const value = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
     const r = 52;
     const c = 2 * Math.PI * r;
-    const dash = (Math.max(0, Math.min(100, pct)) / 100) * c;
+    const dash = (value / 100) * c;
+    // Rotate only the ring arcs; keep the score text unrotated and optically centered.
     return `<svg viewBox="0 0 120 120" aria-hidden="true">
-      <circle cx="60" cy="60" r="${r}" fill="none" stroke="#e8e1d0" stroke-width="10"/>
-      <circle cx="60" cy="60" r="${r}" fill="none" stroke="#6b1f2a" stroke-width="10"
-        stroke-linecap="round" stroke-dasharray="${dash} ${c}" />
+      <g transform="rotate(-90 60 60)">
+        <circle cx="60" cy="60" r="${r}" fill="none" stroke="#e8e1d0" stroke-width="10"/>
+        <circle cx="60" cy="60" r="${r}" fill="none" stroke="#6b1f2a" stroke-width="10"
+          stroke-linecap="round" stroke-dasharray="${dash} ${c}" />
+      </g>
+      <text x="60" y="58" text-anchor="middle" dominant-baseline="central"
+        font-family="Fraunces, Georgia, serif" font-weight="300" font-size="34"
+        fill="#1a1713" letter-spacing="-1.2">${value}</text>
+      <text x="60" y="78" text-anchor="middle" dominant-baseline="central"
+        font-family="DM Mono, monospace" font-weight="500" font-size="10"
+        fill="#6b6458" letter-spacing="1.2">%</text>
     </svg>`;
   }
 
@@ -349,7 +354,7 @@ h1,h2,h3,h4 { font-family: "Fraunces", "Noto Serif Bengali", Georgia, serif; fon
     </header>
 
     <section class="hero">
-      <div class="ring-wrap">${ringSvg(sc.pct)}<div class="pct">${sc.pct}<small>%</small></div></div>
+      <div class="ring-wrap">${ringSvg(sc.pct)}</div>
       <div class="hero-copy">
         <h2>${sc.correct}<span style="font-weight:300;color:#6b6458"> / ${sc.total}</span></h2>
         <div class="grade">${gradeLabel(sc.pct)}</div>
