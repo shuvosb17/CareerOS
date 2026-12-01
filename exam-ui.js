@@ -21,6 +21,7 @@ const qui = {
   etab: "library",
   /** Progress filter: all | subjectId | job:Math | job:IT */
   progScope: "all",
+  focusOpen: false,
   result: null, rf: "all",
   imp: { subjectId: "", topicId: "", newTopic: "", text: "", key: "", keyOpen: false, keepDup: false, fix: {} },
   manage: { topicId: null, editing: null, from: "library" },
@@ -753,16 +754,23 @@ function qProgress() {
       <div class="stat"><span class="eyebrow">Average score</span><b>${atts.length ? `${avg}<small>%</small>` : "—"}</b><p>${esc(acrossNote)}</p></div>
       <div class="stat"><span class="eyebrow">Last 7 days</span><b>${recentAvg == null ? "—" : `${recentAvg}%`}</b><p>${recent.length} attempt${recent.length === 1 ? "" : "s"}</p></div>
     </div>
-    <div class="q-sugs">
-      <div class="eyebrow">Focus today</div>
-      <div class="q-split"><i style="width:${split.weak}%"></i><i style="width:${split.mistakes}%"></i><i style="width:${split.newTopics}%"></i></div>
-      <p class="meta">Time split suggestion: ${split.weak}% weakest topic, ${split.mistakes}% mistakes, ${split.newTopics}% new/untouched.</p>
-      <div class="q-sug-list">${(sug.list || []).map((s) => `<article class="q-sug">
-        <b>${esc(s.title)}</b><p>${esc(s.reason)}</p>
-        ${s.action && s.action.kind === "topic-practice" ? `<button class="btn sm ghost" data-q="sugtopic:${esc(s.action.topicId)}">Start topic</button>` : ""}
-        ${s.action && s.action.kind === "drill-open" ? `<button class="btn sm ghost" data-q="sugopen">Drill open mistakes</button>` : ""}
-        ${s.action && s.action.kind === "retake-latest" ? `<button class="btn sm ghost" data-q="sugretake">Retake latest</button>` : ""}
-      </article>`).join("") || `<p class="meta">Take a few attempts to unlock suggestions.</p>`}</div>
+    <div class="q-sugs ${qui.focusOpen ? "open" : "closed"}">
+      <button type="button" class="q-sugs-toggle" data-q="focusToggle" aria-expanded="${qui.focusOpen ? "true" : "false"}">
+        <span class="q-sugs-toggle-main">
+          <span class="eyebrow">Focus today</span>
+          <span class="q-split" aria-hidden="true"><i style="width:${split.weak}%"></i><i style="width:${split.mistakes}%"></i><i style="width:${split.newTopics}%"></i></span>
+        </span>
+        <span class="q-sugs-chevron" aria-hidden="true">${qui.focusOpen ? "−" : "+"}</span>
+      </button>
+      <div class="q-sugs-body"${qui.focusOpen ? "" : " hidden"}>
+        <p class="meta">Time split suggestion: ${split.weak}% weakest topic, ${split.mistakes}% mistakes, ${split.newTopics}% new/untouched.</p>
+        <div class="q-sug-list">${(sug.list || []).map((s) => `<article class="q-sug">
+          <b>${esc(s.title)}</b><p>${esc(s.reason)}</p>
+          ${s.action && s.action.kind === "topic-practice" ? `<button class="btn sm ghost" data-q="sugtopic:${esc(s.action.topicId)}">Start topic</button>` : ""}
+          ${s.action && s.action.kind === "drill-open" ? `<button class="btn sm ghost" data-q="sugopen">Drill open mistakes</button>` : ""}
+          ${s.action && s.action.kind === "retake-latest" ? `<button class="btn sm ghost" data-q="sugretake">Retake latest</button>` : ""}
+        </article>`).join("") || `<p class="meta">Take a few attempts to unlock suggestions.</p>`}</div>
+      </div>
     </div>
     <div class="q-groups">${groups.map((g) => {
     const openScope = (() => {
@@ -1174,6 +1182,9 @@ document.addEventListener("click", (e) => {
     case "progscope":
       // Scopes may contain colons (e.g. job:IT) — join the remainder.
       qui.progScope = parts.slice(1).join(":") || "all";
+      break;
+    case "focusToggle":
+      qui.focusOpen = !qui.focusOpen;
       break;
     case "subj":
       qui.subj = parts[1];
