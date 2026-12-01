@@ -558,14 +558,18 @@ h1,h2,h3,h4 { font-family: "Fraunces", "Noto Serif Bengali", Georgia, serif; fon
   }
 
   function openHtml(html) {
-    const w = window.open("", "_blank");
-    if (!w) {
-      alert("Please allow pop-ups to download the PDF report.");
-      return false;
-    }
-    w.document.open();
-    w.document.write(html);
-    w.document.close();
+    const old = document.getElementById("rPrintFrame");
+    if (old) old.remove();
+    const f = document.createElement("iframe");
+    f.id = "rPrintFrame";
+    f.setAttribute("aria-hidden", "true");
+    f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+    document.body.appendChild(f);
+    const d = f.contentWindow.document;
+    d.open();
+    d.write(html);
+    d.close();
+    f.contentWindow.addEventListener("afterprint", () => setTimeout(() => f.remove(), 500));
     return true;
   }
 
