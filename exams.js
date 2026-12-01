@@ -742,15 +742,29 @@ function qbPath(id) {
 }
 const qbDepth = (t) => Math.max(0, qbPath(t.id).length - 1);
 const qbHasTree = (sid) => qb.topics.some((t) => t.subjectId === sid && qbPid(t));
+/** Stable bank order: insertion time, then id (numeric-aware). Never reshuffle on edit/sync. */
+function qbCmpQuestion(a, b) {
+  const aa = Number(a && a.added) || 0;
+  const ba = Number(b && b.added) || 0;
+  if (aa !== ba) return aa - ba;
+  return String((a && a.id) || "").localeCompare(String((b && b.id) || ""), "en", { numeric: true });
+}
+function qbSortQuestions(list) {
+  return (list || []).slice().sort(qbCmpQuestion);
+}
+
 // Scope: questions attached to the node or to anything beneath it.
 function qbScopeQuestions(ids) {
   const set = new Set();
   (Array.isArray(ids) ? ids : [ids]).forEach((id) => qbDescIds(id).forEach((x) => set.add(x)));
-  return qb.questions.filter((q) => set.has(q.topicId));
+  return qbSortQuestions(qb.questions.filter((q) => set.has(q.topicId)));
 }
 const qbQuestionsOf = (tid) => qbScopeQuestions([tid]);
-const qbOwnQuestionsOf = (tid) => qb.questions.filter((q) => q.topicId === tid);
-const qbSubjectQuestions = (sid) => { const set = new Set(qbTopicsOf(sid).map((t) => t.id)); return qb.questions.filter((q) => set.has(q.topicId)); };
+const qbOwnQuestionsOf = (tid) => qbSortQuestions(qb.questions.filter((q) => q.topicId === tid));
+const qbSubjectQuestions = (sid) => {
+  const set = new Set(qbTopicsOf(sid).map((t) => t.id));
+  return qbSortQuestions(qb.questions.filter((q) => set.has(q.topicId)));
+};
 
 /** Ids of own questions on parent topics in this scope that also appear in a subtopic below. */
 function qbParentDupIds(tid) {
@@ -842,8 +856,9 @@ function qbDeleteTopic(id) {
 }
 function qbAddQuestions(topicId, items) {
   const added = [];
-  items.forEach((it) => {
-    const q = { id: qbId("q"), topicId, q: it.q, opts: it.opts.slice(), ans: it.ans, exp: it.exp || "", added: Date.now() };
+  const base = Date.now();
+  items.forEach((it, i) => {
+    const q = { id: qbId("q"), topicId, q: it.q, opts: it.opts.slice(), ans: it.ans, exp: it.exp || "", added: base + i };
     qb.questions.push(q);
     added.push(q);
   });
@@ -854,7 +869,12 @@ function qbAddQuestions(topicId, items) {
 function qbUpdateQuestion(id, patch) {
   const q = qb.questions.find((x) => x.id === id);
   if (!q) return false;
-  Object.assign(q, patch);
+  // Keep insertion order — never bump `added` when editing text/explanation.
+  const next = Object.assign({}, patch);
+  delete next.added;
+  delete next.id;
+  delete next.topicId;
+  Object.assign(q, next);
   qbSave(true);
   if (window.Sync && typeof Sync.queueQuestions === "function") Sync.queueQuestions([q]);
   return true;

@@ -272,9 +272,36 @@
       if (typeof qbSeedJobMath === "function") qbSeedJobMath(bank);
       if (typeof qbSeedJobIT === "function") qbSeedJobIT(bank);
     }
-    bank.questions = (questions || []).map((q) => ({
-      id: q.id, topicId: q.topic_id, q: q.q, opts: q.opts, ans: q.ans, exp: q.exp || "", added: q.added || Date.now(),
-    }));
+    {
+      // Preserve local sequence. Replacing with raw cloud rows reshuffles after any
+      // UPDATE (e.g. adding an explanation) because Postgres has no row order.
+      const cmp = typeof qbCmpQuestion === "function"
+        ? qbCmpQuestion
+        : (a, b) => (Number(a.added) || 0) - (Number(b.added) || 0)
+          || String(a.id).localeCompare(String(b.id), "en", { numeric: true });
+      const incoming = (questions || []).map((q) => ({
+        id: q.id, topicId: q.topic_id, q: q.q, opts: q.opts, ans: q.ans, exp: q.exp || "", added: q.added || Date.now(),
+      }));
+      const byId = new Map(incoming.map((q) => [String(q.id), q]));
+      const prev = Array.isArray(bank.questions) ? bank.questions : [];
+      if (!prev.length) {
+        bank.questions = incoming.slice().sort(cmp);
+      } else {
+        const next = [];
+        const seen = new Set();
+        prev.forEach((q) => {
+          if (!q || !q.id) return;
+          const id = String(q.id);
+          const cloud = byId.get(id);
+          if (!cloud) return;
+          if (!(Number(cloud.added) > 0) && Number(q.added) > 0) cloud.added = q.added;
+          next.push(cloud);
+          seen.add(id);
+        });
+        const fresh = incoming.filter((q) => !seen.has(String(q.id))).sort(cmp);
+        bank.questions = next.concat(fresh);
+      }
+    }
     // Merge stats — never wipe local answer history that has not synced yet.
     const nextStats = Object.assign({}, bank.stats || {});
     (statsRows || []).forEach((r) => {
@@ -413,7 +440,7 @@
     const [subjects, topics, questions, statsRows, attemptRows, ledgerRows] = await Promise.all([
       fetchAll("subjects", (q) => q.eq("workspace_id", ws)),
       fetchAll("topics", (q) => q.eq("workspace_id", ws)),
-      fetchAll("questions", (q) => q.eq("workspace_id", ws)),
+      fetchAll("questions", (q) => q.eq("workspace_id", ws).order("added", { ascending: true }).order("id", { ascending: true })),
       fetchAll("question_stats", (q) => q.eq("workspace_id", ws).eq("user_id", uid)),
       fetchAll("attempts", (q) => q.eq("workspace_id", ws).eq("user_id", uid)),
       Sync.client.from("ledgers").select("*").eq("workspace_id", ws).eq("user_id", uid).maybeSingle().then((r) => {

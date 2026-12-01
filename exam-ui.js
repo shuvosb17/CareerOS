@@ -1018,7 +1018,11 @@ function qBank() {
   const tabs = qb.subjects.map((s) => `<button data-q="banksubj:${esc(s.id)}" class="${s.id === b.subj ? "on" : ""}">${esc(s.name)}</button>`).join("");
   const topics = b.subj ? qbTopicsOf(b.subj) : [];
   const topic = b.topicId ? qbTopic(b.topicId) : null;
-  let list = topic ? qbQuestionsOf(topic.id) : b.filter === "noexp" ? qb.questions.filter((q) => !(q.exp || "").trim()) : [];
+  let list = topic
+    ? qbQuestionsOf(topic.id)
+    : b.filter === "noexp"
+      ? (typeof qbSortQuestions === "function" ? qbSortQuestions(qb.questions.filter((q) => !(q.exp || "").trim())) : qb.questions.filter((q) => !(q.exp || "").trim()))
+      : [];
   if (topic && b.filter === "noexp") list = list.filter((q) => !(q.exp || "").trim());
   const col = qColor(topic ? topic.subjectId : b.subj);
   const filt = [["all", "All"], ["noexp", "Missing explanation"]]
