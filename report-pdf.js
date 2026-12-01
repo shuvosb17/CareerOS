@@ -5,7 +5,7 @@
    and exam-ui helpers available at call time (esc, qTopicName, qFmt, qFmtMarks, qL, qPctAttempt).
    ========================================================================== */
 (function (global) {
-  const BRAND = "CareerOS — Shuvo's Personal System";
+  const BRAND = "CareerOS – Shuvo's Personalized System";
   const R_ESC = (s) => String(s ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -357,7 +357,7 @@ h1,h2,h3,h4 { font-family: "Fraunces", "Noto Serif Bengali", Georgia, serif; fon
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>${R_ESC(BRAND)} · Exam Report</title>
+  <title>${R_ESC(topicsTitle)}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,200..700;1,9..144,200..700&family=Instrument+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Noto+Serif+Bengali:wght@400;600&display=swap" rel="stylesheet" />
@@ -493,7 +493,7 @@ h1,h2,h3,h4 { font-family: "Fraunces", "Noto Serif Bengali", Georgia, serif; fon
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>${R_ESC(BRAND)} · Progress Summary</title>
+  <title>${R_ESC(scopeLabel || "Progress Summary")}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,200..700;1,9..144,200..700&family=Instrument+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Noto+Serif+Bengali:wght@400;600&display=swap" rel="stylesheet" />
