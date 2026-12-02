@@ -317,16 +317,22 @@
 
     root.dataset.ready = "1";
     root.innerHTML = `
-<button type="button" class="cad-tg" data-cad-tg>Night lamp</button>
+<button type="button" class="cad-tg" data-cad-tg aria-label="Night lamp" title="Night lamp">
+  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 18h6"/>
+    <path d="M10 21h4"/>
+    <path d="M12 3a6 6 0 0 0-4 10.5V15h8v-1.5A6 6 0 0 0 12 3z"/>
+    <path d="M9.5 9.5c.6-1 1.5-1.6 2.5-1.6"/>
+  </svg>
+</button>
 <div class="cad-book">
+  <button type="button" class="cad-edge-prev" data-cad-prev ${canPrev ? "" : "disabled"} aria-label="Turn to previous day" title="Previous day"></button>
   <section class="cad-page l">
     <div class="cad-head">
       <div>
         <h1>Study ledger</h1>
         <div class="cad-date-row">
-          <button type="button" class="cad-nav" data-cad-prev ${canPrev ? "" : "disabled"} aria-label="Previous day">‹</button>
           <p class="cad-date cad-hand">${esc(fmtDateLabel(iso))}</p>
-          <button type="button" class="cad-nav" data-cad-next ${canNext ? "" : "disabled"} aria-label="Next day">›</button>
           ${onToday ? "" : `<button type="button" class="cad-today" data-cad-today>Today</button>`}
         </div>
       </div>
