@@ -11,9 +11,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,200..700;1,9..144,200..700&family=Instrument+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Noto+Serif+Bengali:wght@400;600&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Fraunces:ital,opsz,wght@0,9..144,200..700;1,9..144,200..700&family=Instrument+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Karla:wght@400;500;700&family=Noto+Serif+Bengali:wght@400;600&family=Young+Serif&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=16" />
+  <link rel="stylesheet" href="styles.css?v=17" />
 </head>
 
 <body>
@@ -83,6 +83,7 @@
         <button class="tab" data-view="shelf"><span class="n">05</span>Shelf</button>
         <button class="tab" data-view="exam"><span class="n">06</span>Exam</button>
         <button class="tab tab-ar" data-view="arena"><span class="n">07</span>Fallback<em hidden>0</em></button>
+        <button class="tab" data-view="cadence"><span class="n">08</span>Cadence</button>
       </div>
     </nav>
 
@@ -94,6 +95,7 @@
       <section class="view" id="view-exam"></section>
       <section class="view" id="view-arena"></section>
       <section class="view" id="view-it"></section>
+      <section class="view" id="view-cadence"></section>
     </main>
   </div>
 
@@ -102,14 +104,15 @@
 
   <script src="config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.84.0/dist/umd/supabase.min.js"></script>
-  <script src="sync.js?v=11"></script>
+  <script src="sync.js?v=12"></script>
   <script src="it-syllabus.js"></script>
   <script src="data.js"></script>
   <script src="exams.js?v=15"></script>
   <script src="report-pdf.js?v=5"></script>
   <script src="exam-ui.js?v=19"></script>
   <script src="arena-ui.js?v=5"></script>
-  <script src="app.js?v=8"></script>
+  <script src="cadence-ui.js?v=1"></script>
+  <script src="app.js?v=9"></script>
   <script src="auth-ui.js?v=2"></script>
 </body>
 

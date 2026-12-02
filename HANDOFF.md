@@ -36,7 +36,7 @@ Hard-refresh or bump `?v=` after script changes. In Cursor’s browser, `Network
 
 Script load order in `index.html`:
 
-`it-syllabus.js` → `data.js` → `exams.js` → `exam-ui.js` → `arena-ui.js` → `app.js`
+`it-syllabus.js` → `data.js` → `exams.js` → `exam-ui.js` → `arena-ui.js` → `cadence-ui.js` → `app.js`
 
 | File | Role |
 |---|---|
@@ -53,16 +53,16 @@ Script load order in `index.html`:
 
 ## 4. Tabs (keyboard 1–8)
 
-Order matches `VIEWS` in `app.js`: `today`, `it`, `trail`, `contents`, `ledger`, `shelf`, `exam`, `arena`.
+Order matches `VIEWS` in `app.js`: `today`, `it`, `trail`, `ledger`, `shelf`, `exam`, `arena`, `cadence`.
 
 1. **Today** — day focus, Math/English lanes, Job Solution Review task on every topic day, subject stopwatches, open-mistakes box → Arena.
 2. **IT** (★, 2nd) — focus strip, book chapters, IT stopwatch. Main job target.
 3. **Trail** — horizontal plan lanes + tally wall.
-4. **Contents** — topic TOC + confidence dots.
-5. **Ledger** — real stats; hours come from stopwatches only.
-6. **Shelf** — resources / spines / progress.
-7. **Exam** — question bank (subjects Math, English, IT, Job Solution).
-8. **Mistake Arena** — open mistakes, weakness map, notes, master/reopen, Fight drill.
+4. **Ledger** — real stats; hours come from stopwatches + Cadence logs.
+5. **Shelf** — resources / spines / progress (Contents is a shelf sub-tab).
+6. **Exam** — question bank (subjects Math, English, IT, Job Solution).
+7. **Mistake Arena / Fallback** — open mistakes, weakness map, notes, master/reopen, Fight drill.
+8. **Cadence** — Cadence study planner (timeline + queue + tally). Subjects = Exam bank minus Job Solution (auto-updates when you add subjects). Page-turn to previous days; time saved under `state.time[YYYY-MM-DD]` and `state.cad` (synced via ledger).
 
 ## 5. Design language
 

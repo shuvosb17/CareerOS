@@ -14,15 +14,27 @@ const SUBJ = {
   it: { label: "IT", short: "IT", letter: "I", c: "var(--it)", on: "var(--on-it)" },
 };
 const LANES = ["math", "eng", "it"];
-const VIEWS = ["today", "it", "trail", "ledger", "shelf", "exam", "arena"];
+const VIEWS = ["today", "it", "trail", "ledger", "shelf", "exam", "arena", "cadence"];
 
 // The ledger holds only what you do. Version 2 starts clean: older data came from the demo plan.
 const LEDGER_V = 2;
 const state = (() => {
-  const fresh = { v: LEDGER_V, checks: {}, over: {}, notes: {}, conf: {}, resProg: {}, customRes: [], sessions: {}, time: {}, run: null, recovery: { dailyMins: 45, mode: "deadline", deferred: {} } };
+  const fresh = {
+    v: LEDGER_V, checks: {}, over: {}, notes: {}, conf: {}, resProg: {}, customRes: [],
+    sessions: {}, time: {}, run: null,
+    recovery: { dailyMins: 45, mode: "deadline", deferred: {} },
+    cad: { blocks: {}, queue: [], uid: 1 },
+  };
   try {
     const raw = JSON.parse(localStorage.getItem("bcs-ledger") || "null");
-    if (raw && raw.v === LEDGER_V) return Object.assign(fresh, raw);
+    if (raw && raw.v === LEDGER_V) {
+      const merged = Object.assign(fresh, raw);
+      if (!merged.cad || typeof merged.cad !== "object") merged.cad = { blocks: {}, queue: [], uid: 1 };
+      if (!merged.cad.blocks || typeof merged.cad.blocks !== "object") merged.cad.blocks = {};
+      if (!Array.isArray(merged.cad.queue)) merged.cad.queue = [];
+      if (!merged.cad.uid) merged.cad.uid = 1;
+      return merged;
+    }
   } catch (e) { /* fall through to a fresh ledger */ }
   return fresh;
 })();
@@ -133,13 +145,30 @@ function fmtHMS(sec) {
 const fmtH = (h) => (h < 10 ? (Math.round(h * 10) / 10).toString() : String(Math.round(h)));
 function hoursBy(d) {
   const iso = isoDay(dayDate(d));
-  return { math: liveSecs("math", iso) / 3600, eng: liveSecs("eng", iso) / 3600, it: liveSecs("it", iso) / 3600 };
+  const out = { math: liveSecs("math", iso) / 3600, eng: liveSecs("eng", iso) / 3600, it: liveSecs("it", iso) / 3600 };
+  const rec = state.time[iso] || {};
+  Object.keys(rec).forEach((k) => {
+    if (!(k in out)) out[k] = liveSecs(k, iso) / 3600;
+  });
+  if (state.run && !(state.run.subj in out)) out[state.run.subj] = liveSecs(state.run.subj, iso) / 3600;
+  return out;
 }
-const hours = (d) => { const h = hoursBy(d); return h.math + h.eng + h.it; };
+const hours = (d) => {
+  const h = hoursBy(d);
+  return Object.keys(h).reduce((a, k) => a + (Number(h[k]) || 0), 0);
+};
+function timeSubjectKeys() {
+  const keys = new Set(LANES);
+  Object.keys(state.time || {}).forEach((iso) => {
+    Object.keys(state.time[iso] || {}).forEach((k) => keys.add(k));
+  });
+  if (state.run && state.run.subj) keys.add(state.run.subj);
+  return [...keys];
+}
 function streak() { if (TODAY < 1) return 0; let s = 0; for (let d = TODAY - (status(TODAY) === "done" ? 0 : 1); d >= 1 && status(d) === "done"; d--) s++; return s; }
 function doneDays() { let n = 0; for (let d = 1; d <= TOTAL_DAYS; d++) if (status(d) === "done") n++; return n; }
 function studyDone() { let n = 0; for (let d = 1; d <= TOTAL_DAYS; d++) if (PLAN[d].type === "study" && status(d) === "done") n++; return n; }
-function totalHours() { return LANES.reduce((a, s) => a + totalSecs(s), 0) / 3600; }
+function totalHours() { return timeSubjectKeys().reduce((a, s) => a + totalSecs(s), 0) / 3600; }
 
 /* ---------- recovery mode ---------- */
 // Recovery deliberately works from the same task checks as the normal plan. Completing a
@@ -984,7 +1013,9 @@ window.addEventListener("pagehide", clockFlush);
 /* ---------- orchestration ---------- */
 function renderAll() {
   _ur = {};
-  renderToday(); renderTrail(); renderLedger(); renderShelf(); renderExam(); renderArena(); renderIT(); renderDrawer();
+  renderToday(); renderTrail(); renderLedger(); renderShelf(); renderExam(); renderArena(); renderIT();
+  if (typeof renderCadence === "function") renderCadence();
+  renderDrawer();
 }
 
 /* ---------- History API (tabs, Exam screens, drawer) ---------- */
@@ -1050,6 +1081,7 @@ function setView(v, { push = true } = {}) {
   if (push) navCommit();
   if (changed) window.scrollTo({ top: 0 });
   if (v === "trail") requestAnimationFrame(() => centerLane());
+  if (v === "cadence" && typeof renderCadence === "function") renderCadence();
 }
 
 document.addEventListener("click", (e) => {
@@ -1105,7 +1137,7 @@ document.addEventListener("click", (e) => {
     if (ds.shelftab === "contents" || ds.shelftab === "resources") ui.shelfTab = ds.shelftab;
     if (ds.fallback === "catchup" || ds.fallback === "mistakes") ui.fallbackTab = ds.fallback;
     setView(ds.view);
-    if (ds.view === "shelf" || ds.view === "arena") renderAll();
+    if (ds.view === "shelf" || ds.view === "arena" || ds.view === "cadence") renderAll();
   } else if ("close" in ds) {
     closeDrawer();
   }
@@ -1138,7 +1170,7 @@ $("openToday").addEventListener("click", () => openDrawer({ mode: "day", d: DAY_
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") closeDrawer();
   const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
-  if (!typing && !e.metaKey && !e.ctrlKey && /^[1-7]$/.test(e.key)) setView(VIEWS[+e.key - 1]);
+  if (!typing && !e.metaKey && !e.ctrlKey && /^[1-8]$/.test(e.key)) setView(VIEWS[+e.key - 1]);
 });
 
 function setTheme(dark) {

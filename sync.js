@@ -248,7 +248,7 @@
       l: {
         v: st.v, checks: st.checks, over: st.over, notes: st.notes, conf: st.conf,
         resProg: st.resProg, customRes: st.customRes, sessions: st.sessions, time: st.time,
-        recovery: st.recovery,
+        recovery: st.recovery, cad: st.cad,
       },
     });
   }
@@ -370,6 +370,13 @@
     if (!st || !row || !row.data) return;
     const run = st.run;
     const d = row.data;
+    const cad = d.cad && typeof d.cad === "object"
+      ? {
+          blocks: d.cad.blocks && typeof d.cad.blocks === "object" ? d.cad.blocks : {},
+          queue: Array.isArray(d.cad.queue) ? d.cad.queue : [],
+          uid: d.cad.uid || 1,
+        }
+      : (st.cad || { blocks: {}, queue: [], uid: 1 });
     Object.assign(st, {
       v: d.v || 2,
       checks: d.checks || {},
@@ -381,6 +388,7 @@
       sessions: d.sessions || {},
       time: d.time || {},
       recovery: d.recovery || { dailyMins: 45, mode: "deadline", deferred: {} },
+      cad,
       run,
     });
     try {
@@ -402,6 +410,7 @@
       sessions: st.sessions,
       time: st.time,
       recovery: st.recovery,
+      cad: st.cad || { blocks: {}, queue: [], uid: 1 },
     };
   }
 
