@@ -1078,6 +1078,8 @@ function setView(v, { push = true } = {}) {
   ui.view = v;
   document.querySelectorAll(".view").forEach((el) => el.classList.toggle("active", el.id === `view-${v}`));
   document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.dataset.view === v));
+  const appRoot = document.getElementById("appRoot");
+  if (appRoot) appRoot.classList.toggle("cadence-view", v === "cadence");
   if (push) navCommit();
   if (changed) window.scrollTo({ top: 0 });
   if (v === "trail") requestAnimationFrame(() => centerLane());

@@ -1195,16 +1195,42 @@ textarea.notes { width: 100%; min-height: 168px; margin-top: 10px; border: 0; ou
 #view-cadence .cad-tg:hover { color: #fff; border-color: #ffffff88; }
 #view-cadence .cad-tg svg { display: block; }
 #view-cadence[data-cad-theme="night"] .cad-tg { color: #ffe08a; border-color: #ffe08a66; }
-#view-cadence .cad-book {
-  width: 100%; max-width: none; margin: 0; display: grid; grid-template-columns: 1.25fr 1fr;
-  border-radius: 6px 14px 14px 6px; box-shadow: 0 30px 60px #0008; position: relative;
-  perspective: 1800px;
+
+/* Hide brand title while Cadence is open — tabs + actions stay. */
+#appRoot.cadence-view .mast .title { display: none; }
+#appRoot.cadence-view .mast-title { padding-top: 10px; padding-bottom: 10px; justify-content: flex-end; }
+
+#view-cadence .cad-flip-wrap {
+  position: relative;
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: 6px 14px 14px 6px;
+  box-shadow: 0 30px 60px #0008;
 }
-#view-cadence .cad-book::after {
-  content: ""; position: absolute; left: 55.5%; top: 0; bottom: 0; width: 30px;
+#view-cadence .cad-spine {
+  position: absolute; left: 64.5%; top: 0; bottom: 0; width: 28px;
   transform: translateX(-50%);
   background: linear-gradient(90deg, transparent, #0003 45%, #0000001c 50%, transparent);
-  pointer-events: none; z-index: 2;
+  pointer-events: none; z-index: 5;
+}
+#view-cadence .cad-flipbook {
+  margin: 0;
+}
+#view-cadence .cad-sheet {
+  background: var(--cad-paper);
+  color: var(--cad-ink);
+  overflow: hidden;
+}
+#view-cadence .cad-sheet-left { border-radius: 6px 0 0 6px; }
+#view-cadence .cad-sheet-right { border-radius: 0 14px 14px 0; }
+#view-cadence .cad-sheet.hard { background: var(--cad-desk); }
+#view-cadence .cad-sheet.cad-disabled { background: color-mix(in srgb, var(--cad-paper) 85%, #000); }
+#view-cadence .cad-page-inner {
+  height: 100%;
+  padding: 26px 28px 34px;
+  box-sizing: border-box;
+  overflow: auto;
+  position: relative;
 }
 #view-cadence .cad-edge-prev {
   position: absolute; left: 0; top: 0; bottom: 0; width: 28px; z-index: 4;
@@ -1214,29 +1240,9 @@ textarea.notes { width: 100%; min-height: 168px; margin-top: 10px; border: 0; ou
   background: linear-gradient(90deg, color-mix(in srgb, var(--cad-mar) 22%, transparent), transparent);
 }
 #view-cadence .cad-edge-prev:disabled { cursor: default; opacity: 0; pointer-events: none; }
-#view-cadence .cad-page {
-  background: var(--cad-paper); padding: 26px 28px 34px; position: relative;
-  color: var(--cad-ink);
-}
-#view-cadence .cad-page.l {
-  border-radius: 6px 0 0 6px;
-  /* Real-life “pata ultano”: lift from the left edge and flip backward. */
-  transform-origin: left center;
-  transition: transform .34s cubic-bezier(.2,.7,.2,1);
-  backface-visibility: hidden;
-}
-#view-cadence .cad-page.r { border-radius: 0 14px 14px 0; }
-#view-cadence .cad-page.l.cad-flip-prev {
-  transform: perspective(1200px) rotateY(-88deg);
-  box-shadow: 18px 0 28px #0004;
-}
-#view-cadence .cad-page.l.cad-flip-next {
-  transform-origin: right center;
-  transform: perspective(1200px) rotateY(72deg);
-}
-#view-cadence .cad-page h1 { font: 400 30px/1.1 "Young Serif", Georgia, serif; color: var(--cad-ink); }
-#view-cadence .cad-page h2 { font: 400 21px/1.25 "Young Serif", Georgia, serif; margin: 0 0 4px; color: inherit; }
-#view-cadence .cad-page h3 { font: 400 20px "Young Serif", Georgia, serif; margin-bottom: 6px; color: var(--cad-ink); }
+#view-cadence .cad-page-inner h1 { font: 400 30px/1.1 "Young Serif", Georgia, serif; color: var(--cad-ink); }
+#view-cadence .cad-page-inner h2 { font: 400 21px/1.25 "Young Serif", Georgia, serif; margin: 0 0 4px; color: inherit; }
+#view-cadence .cad-page-inner h3 { font: 400 20px "Young Serif", Georgia, serif; margin-bottom: 6px; color: var(--cad-ink); }
 #view-cadence .cad-date { color: var(--cad-mu); margin-top: 2px; font-size: 24px; }
 #view-cadence .cad-date-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 2px; }
 #view-cadence .cad-today {
@@ -1360,13 +1366,10 @@ textarea.notes { width: 100%; min-height: 168px; margin-top: 10px; border: 0; ou
 }
 #view-cadence .cad-toast.show { opacity: 1; }
 @media (max-width: 860px) {
-  #view-cadence .cad-book { grid-template-columns: 1fr; }
-  #view-cadence .cad-book::after { display: none; }
+  #view-cadence .cad-spine { display: none; }
   #view-cadence .cad-edge-prev { width: 22px; }
-  #view-cadence .cad-page.l, #view-cadence .cad-page.r { border-radius: 6px; }
-  #view-cadence .cad-page.r { margin-top: 12px; }
-  #view-cadence .cad-page { padding: 20px 16px 26px; }
+  #view-cadence .cad-page-inner { padding: 20px 16px 26px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #view-cadence .cad-page.l { transition: none !important; }
+  #view-cadence .cad-flipbook * { transition: none !important; }
 }
