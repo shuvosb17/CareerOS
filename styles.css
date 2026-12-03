@@ -1194,79 +1194,60 @@ body.cad-open #view-cadence { display: flex; }
 #view-cadence h2 { font: 400 18px/1.25 "Young Serif", Georgia, serif; }
 #view-cadence h3 { font: 400 17px/1.2 "Young Serif", Georgia, serif; color: var(--cad-ink); }
 
-/* ---------- the book ---------- */
+/* ---------- the book: 64.5 / 35.5 with a real verso ---------- */
 #view-cadence .cad-book {
-  flex: 1; min-height: 0;
-  display: grid; grid-template-columns: minmax(0, 1.82fr) minmax(0, 1fr);
+  flex: 1; min-height: 0; position: relative;
+  background: var(--cad-paper);
   border-radius: 6px 14px 14px 6px;
   box-shadow: 0 26px 54px #0008;
-  position: relative; overflow: hidden;
+  overflow: hidden; touch-action: none; user-select: none;
 }
-#view-cadence .cad-pg {
-  position: relative; min-height: 0; overflow: hidden;
-  background: var(--cad-paper);
+#view-cadence .cad-book::before, #view-cadence .cad-book::after {
+  content: ""; position: absolute; top: 4px; bottom: 4px; width: 6px; pointer-events: none; z-index: 0;
+  background: repeating-linear-gradient(to right, #d9dfda 0 1px, var(--cad-paper) 1px 2px); opacity: .7;
 }
-#view-cadence .cad-pg.l { border-radius: 6px 0 0 6px; box-shadow: inset -18px 0 26px -24px #0008; }
-#view-cadence .cad-pg.r { border-radius: 0 14px 14px 0; box-shadow: inset 18px 0 26px -24px #0008; }
-#view-cadence .cad-layer { position: absolute; inset: 0; pointer-events: none; }
-#view-cadence .cad-layer > .cad-pg-in { pointer-events: auto; }
-#view-cadence .cad-pg-in {
-  height: 100%; display: flex; flex-direction: column;
-  overflow: hidden; min-height: 0;
+#view-cadence .cad-book::before { left: -1px; border-radius: 3px 0 0 3px; }
+#view-cadence .cad-book::after { right: -1px; border-radius: 0 3px 3px 0; }
+
+#view-cadence .cad-left-under, #view-cadence .cad-left-front,
+#view-cadence .cad-right-under, #view-cadence .cad-right-front {
+  position: absolute; top: 0; height: 100%; overflow: hidden; background: var(--cad-paper);
 }
+#view-cadence .cad-left-under, #view-cadence .cad-left-front { left: 0; width: 64.5%; }
+#view-cadence .cad-right-under, #view-cadence .cad-right-front { left: 64.5%; width: 35.5%; }
+#view-cadence .cad-left-under { z-index: 1; pointer-events: none; }
+#view-cadence .cad-right-under { z-index: 2; pointer-events: none; }
+#view-cadence .cad-left-front { z-index: 3; }
+#view-cadence .cad-right-front { z-index: 3; }
+#view-cadence .cad-left-front, #view-cadence .cad-right-front { will-change: clip-path; }
+
+#view-cadence .cad-gutter {
+  position: absolute; top: 0; left: 64.5%; width: 1%; height: 100%; z-index: 6; pointer-events: none;
+  background: linear-gradient(to right,
+    rgba(28, 42, 74, 0.03) 0%, rgba(28, 42, 74, 0.14) 42%, rgba(28, 42, 74, 0.20) 50%,
+    rgba(28, 42, 74, 0.12) 58%, rgba(28, 42, 74, 0.02) 100%);
+}
+#view-cadence .cad-spine-shadow { position: absolute; top: 0; bottom: 0; width: 26px; pointer-events: none; z-index: 4; }
+#view-cadence .cad-spine-shadow.l { right: 0; background: linear-gradient(to left, rgba(28, 42, 74, 0.075), rgba(28, 42, 74, 0.025) 45%, transparent); }
+#view-cadence .cad-spine-shadow.r { left: 0; background: linear-gradient(to right, rgba(28, 42, 74, 0.085), rgba(28, 42, 74, 0.025) 45%, transparent); }
+
+#view-cadence .cad-verso {
+  position: absolute; inset: 0; z-index: 8; pointer-events: none;
+  visibility: hidden; will-change: clip-path, opacity;
+}
+#view-cadence .cad-verso-surface {
+  position: absolute; top: 0; left: 0; background: var(--cad-paper);
+  transform-origin: 0 0; will-change: transform; overflow: hidden;
+  border: 1px solid rgba(28, 42, 74, 0.06); pointer-events: none;
+}
+#view-cadence .verso-texture {
+  background-image: repeating-linear-gradient(0deg, rgba(28, 42, 74, 0.012) 0 1px, transparent 1px 4px);
+}
+#view-cadence .cad-curl-fx { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 9; pointer-events: none; }
+
+#view-cadence .cad-pg-in { height: 100%; display: flex; flex-direction: column; overflow: hidden; min-height: 0; }
 #view-cadence .cad-pg-in.l { padding: 20px 26px 18px; }
 #view-cadence .cad-pg-in.r { padding: 20px 24px 18px; }
-#view-cadence .cad-spine {
-  position: absolute; left: 64.5%; top: 0; bottom: 0; width: 28px;
-  transform: translateX(-50%);
-  background: linear-gradient(90deg, transparent, #0002 45%, #00000014 50%, transparent);
-  pointer-events: none; z-index: 4;
-}
-#view-cadence .cad-cast {
-  position: absolute; top: 0; bottom: 0; right: 0; width: 100%;
-  background: linear-gradient(90deg, rgba(0,0,0,.10), rgba(0,0,0,.30));
-  opacity: 0; pointer-events: none; z-index: 3;
-}
-
-/* ---------- the turning sheet ---------- */
-#view-cadence .cad-persp {
-  position: absolute; inset: 0;
-  perspective: 1900px; perspective-origin: 62% 50%;
-  z-index: 6; pointer-events: none;
-}
-#view-cadence .cad-sheet {
-  position: absolute; top: 0; height: 100%;
-  transform-origin: left center;
-  backface-visibility: hidden;
-}
-#view-cadence .cad-sheet-face {
-  position: absolute; inset: 0; overflow: hidden;
-  background: var(--cad-paper);
-  border-radius: 0 14px 14px 0;
-}
-#view-cadence .cad-sheet-shade {
-  position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(90deg, rgba(0,0,0,.10), rgba(255,255,255,.16) 35%, rgba(0,0,0,.06));
-}
-#view-cadence .cad-sheet-curl {
-  position: absolute; top: 0; right: 0; bottom: 0; width: 40px; overflow: hidden;
-  border-radius: 0 18px 18px 0 / 0 6% 6% 0;
-  background: linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,.16));
-  transform-origin: left center;
-}
-#view-cadence .cad-sheet-curl::after {
-  content: ""; position: absolute; inset: 0;
-  background: linear-gradient(90deg, rgba(255,255,255,.5), rgba(255,255,255,0) 45%, rgba(0,0,0,.10));
-}
-#view-cadence[data-cad-theme="night"] .cad-sheet-curl {
-  background: linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,.4));
-}
-#view-cadence[data-cad-theme="night"] .cad-sheet-curl::after {
-  background: linear-gradient(90deg, rgba(255,255,255,.10), rgba(255,255,255,0) 45%, rgba(0,0,0,.25));
-}
-#view-cadence[data-cad-theme="night"] .cad-sheet-shade {
-  background: linear-gradient(90deg, rgba(0,0,0,.25), rgba(255,255,255,.05) 35%, rgba(0,0,0,.18));
-}
 
 /* ---------- page 1 ---------- */
 #view-cadence .cad-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex: none; }
@@ -1460,17 +1441,6 @@ body.cad-open #view-cadence { display: flex; }
   background-image: repeating-linear-gradient(var(--cad-paper) 0 26px, var(--cad-rule) 26px 27px);
 }
 
-/* ---------- invisible page-edge turn zones ---------- */
-#view-cadence .cad-edge {
-  position: absolute; top: 0; bottom: 0; width: 36px; z-index: 8;
-  background: transparent; border: 0; padding: 0;
-}
-#view-cadence .cad-edge.prev { left: 0; cursor: w-resize; }
-#view-cadence .cad-edge.next { right: 0; cursor: e-resize; }
-#view-cadence .cad-edge.next:hover { background: linear-gradient(270deg, transparent, #00000010); }
-#view-cadence .cad-edge.prev:hover { background: linear-gradient(90deg, transparent, #00000010); }
-#view-cadence .cad-edge:disabled { opacity: 0; pointer-events: none; }
-
 #view-cadence .cad-toast {
   position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%) rotate(-1deg);
   background: var(--cad-note); color: #2a2a1c; padding: 8px 16px; font-weight: 700;
@@ -1512,5 +1482,5 @@ body.cad-open #view-cadence { display: flex; }
   #view-cadence .cad-for-custom input { width: 30px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #view-cadence .cad-sheet { transition: none !important; }
+  #view-cadence .cad-left-front, #view-cadence .cad-right-front, #view-cadence .cad-verso { will-change: auto; }
 }

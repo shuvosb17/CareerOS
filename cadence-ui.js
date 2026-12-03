@@ -403,48 +403,66 @@
   }
 
   /* ---------------- paint / shell ---------------- */
+  const FOLD = { anim: null, mode: "idle", drag: null, hover: null, underKey: "", cleanupT: null };
+
   function paint(iso, opts) {
     const root = document.getElementById("view-cadence");
     if (!root) return;
     if (typeof ui !== "undefined" && ui.view && ui.view !== "cadence" && root.dataset.ready) return;
+    if (FOLD.anim || FOLD.drag) return; // never tear down a live curl
     const subs = cadSubjects();
     if (!cadUi.sub || !subs.some((s) => s.id === cadUi.sub)) cadUi.sub = subs[0] ? subs[0].id : null;
     const day = dayModel(iso);
     root.dataset.ready = "1";
     root.innerHTML = `
 <div class="cad-book" id="cadBook">
-  <section class="cad-pg l" id="cadPgL">
-    <div class="cad-layer" id="cadLOut">${ledgerInner(day)}</div>
-    <div class="cad-layer" id="cadLIn"></div>
+  <section class="cad-left-under" id="cadLeftUnder" aria-hidden="true">
+    <div id="cadLeftUnderContent" inert style="height:100%"></div>
+    <div class="cad-spine-shadow l"></div>
   </section>
-  <section class="cad-pg r" id="cadPgR">
-    <div id="cadPgRContent">${summaryInner(day)}</div>
-    <div class="cad-cast" id="cadCast"></div>
+  <section class="cad-left-front" id="cadLeftFront" aria-label="Study ledger">
+    <div id="cadLeftBase" style="height:100%">${ledgerInner(day)}</div>
+    <div id="cadLeftIncoming" inert aria-hidden="true" style="position:absolute;inset:0;opacity:0;pointer-events:none"></div>
+    <div class="cad-spine-shadow l"></div>
   </section>
-  <div class="cad-persp">
-    <div class="cad-sheet" id="cadSheet">
-      <div class="cad-sheet-face" id="cadSheetFace"></div>
-      <div class="cad-sheet-shade" id="cadSheetShade"></div>
-      <div class="cad-sheet-curl" id="cadSheetCurl"></div>
+  <div class="cad-gutter" aria-hidden="true"></div>
+  <section class="cad-right-under" id="cadRightUnder" aria-hidden="true">
+    <div id="cadRightUnderContent" inert style="height:100%"></div>
+    <div class="cad-spine-shadow r"></div>
+  </section>
+  <section class="cad-right-front" id="cadRightFront" aria-label="Day summary">
+    <div id="cadRightContent" style="height:100%">${summaryInner(day)}</div>
+    <div class="cad-spine-shadow r"></div>
+  </section>
+  <div class="cad-verso" id="cadVerso" aria-hidden="true">
+    <div class="cad-verso-surface verso-texture" id="cadVersoSurface">
+      <div id="cadVersoContent" inert style="position:relative;width:100%;height:100%"></div>
     </div>
   </div>
-  <div class="cad-spine"></div>
-  <button type="button" class="cad-edge prev" data-cad-prev aria-label="Previous day" title="Previous day"${day.first ? " disabled" : ""}></button>
-  <button type="button" class="cad-edge next" data-cad-next aria-label="Next day" title="Next day"${day.last ? " disabled" : ""}></button>
+  <canvas class="cad-curl-fx" id="cadCurlFx" aria-hidden="true"></canvas>
 </div>`;
     els = {
       root,
       book: root.querySelector("#cadBook"),
-      lOut: root.querySelector("#cadLOut"),
-      lIn: root.querySelector("#cadLIn"),
-      pgR: root.querySelector("#cadPgRContent"),
-      cast: root.querySelector("#cadCast"),
-      sheet: root.querySelector("#cadSheet"),
-      face: root.querySelector("#cadSheetFace"),
-      shade: root.querySelector("#cadSheetShade"),
-      curl: root.querySelector("#cadSheetCurl"),
+      leftUnder: root.querySelector("#cadLeftUnder"),
+      leftUnderContent: root.querySelector("#cadLeftUnderContent"),
+      leftFront: root.querySelector("#cadLeftFront"),
+      leftBase: root.querySelector("#cadLeftBase"),
+      leftIncoming: root.querySelector("#cadLeftIncoming"),
+      rightUnder: root.querySelector("#cadRightUnder"),
+      rightUnderContent: root.querySelector("#cadRightUnderContent"),
+      rightFront: root.querySelector("#cadRightFront"),
+      rightContent: root.querySelector("#cadRightContent"),
+      verso: root.querySelector("#cadVerso"),
+      versoSurface: root.querySelector("#cadVersoSurface"),
+      versoContent: root.querySelector("#cadVersoContent"),
+      canvas: root.querySelector("#cadCurlFx"),
+      ctx: root.querySelector("#cadCurlFx").getContext("2d"),
     };
-    els.sheet.style.display = "none";
+    FOLD.underKey = "";
+    FOLD.hover = null;
+    resetCurl();
+    resizeCanvas();
     const inp = root.querySelector(".cad-title-input");
     if (inp) {
       if (opts && typeof opts.draft === "string") inp.value = opts.draft;
@@ -456,102 +474,506 @@
         }
       });
     }
+    els.book.addEventListener("pointermove", onBookMove);
+    els.book.addEventListener("pointerleave", onBookLeave);
+    els.book.addEventListener("pointerdown", onBookDown);
   }
 
-  /* ---------------- the curl ---------------- */
-  function geom() {
-    const W = els.book.offsetWidth;
-    const L = Math.round(W * 0.645);
-    return { L, S: W - L, H: els.book.offsetHeight };
-  }
-
-  function buildSheet(day) {
-    const { L, S, H } = geom();
-    els.sheet.style.left = L + "px";
-    els.sheet.style.width = S + "px";
-    els.sheet.style.height = H + "px";
-    els.sheet.style.display = "block";
-    els.sheet.style.opacity = "1";
-    els.face.innerHTML = summaryInner(day);
-  }
-
-  function setProgress(p, dir) {
-    const theta = dir > 0 ? -172 * p : -172 * (1 - p);
-    const lift = Math.sin(Math.PI * p);
-    els.sheet.style.transform = `rotateY(${theta.toFixed(2)}deg)`;
-    els.sheet.style.opacity = dir > 0
-      ? (1 - Math.max(0, (p - 0.42) / 0.3)).toFixed(3)
-      : (Math.max(0, (p - 0.5) / 0.22)).toFixed(3);
-    els.face.style.filter = `brightness(${(1 - 0.1 * lift).toFixed(3)})`;
-    els.curl.style.transform = `rotateY(${(-26 * lift).toFixed(2)}deg)`;
-    els.shade.style.opacity = (0.85 * lift).toFixed(3);
-
-    const k = Math.max(0, Math.min(1, (p - 0.45) / 0.4));
-    els.lOut.style.opacity = 1 - k;
-    els.lIn.style.opacity = k;
-    els.cast.style.opacity = (0.85 * lift).toFixed(3);
-  }
-
-  function beginFlip(dir) {
-    if (cadUi.anim || cadUi.peel || !els) return null;
-    const from = viewIso();
-    const target = shiftIso(from, dir);
-    if (target < startIso() || target > tomorrowIso()) return null;
-    const out = dayModel(from), inc = dayModel(target);
-    buildSheet(dir > 0 ? out : inc);
-    els.lOut.innerHTML = ledgerInner(out);
-    els.lIn.innerHTML = ledgerInner(inc);
-    els.lIn.style.opacity = "0";
-    els.pgR.innerHTML = dir > 0 ? summaryInner(inc) : summaryInner(out);
-    return { dir, target, out, inc };
-  }
-
-  function applyFlip(ctx, p) {
-    setProgress(p, ctx.dir);
-    const lift = Math.sin(Math.PI * p);
-    const blur = (1.6 * lift).toFixed(2);
-    els.pgR.style.filter = blur > 0.05
-      ? `blur(${blur}px) brightness(${(0.98 - 0.12 * lift).toFixed(2)})`
-      : "";
-    if (ctx.dir < 0 && p > 0.5) els.pgR.innerHTML = summaryInner(ctx.inc);
-  }
-
-  function animateTo(ctx, from, to, commit) {
-    const t0 = performance.now();
-    const durMs = Math.max(120, Math.abs(to - from) * 520);
-    cadUi.anim = setInterval(() => {
-      const t = Math.min(1, (performance.now() - t0) / durMs);
-      const p = from + (to - from) * (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
-      applyFlip(ctx, p);
-      if (t < 1) return;
-      clearInterval(cadUi.anim);
-      cadUi.anim = null;
-      if (commit) cadUi.date = ctx.target;
-      paint(viewIso());
-    }, 16);
-  }
-
-  function runFlip(dir) {
-    if (cadUi.anim || cadUi.peel) return;
-    const ctx = beginFlip(dir);
-    if (!ctx) {
-      toast(dir > 0 ? "That’s the last page" : "That’s the first page");
-      return;
-    }
-    animateTo(ctx, 0, 1, true);
-  }
-
-  function goToday() {
-    if (cadUi.anim || cadUi.peel) return;
-    cadUi.date = todayIso();
-    paint(viewIso());
-  }
-
-  function titleDraft() {
+  function draftValue() {
     const root = document.getElementById("view-cadence");
     const inp = root && root.querySelector(".cad-title-input");
     return inp ? inp.value : "";
   }
+
+  /* ---------------- fold geometry (perpendicular-bisector curl) ---------------- */
+  function getMetrics() {
+    const W = els.book.offsetWidth;
+    const H = els.book.offsetHeight;
+    const leftW = W * 0.645;
+    return { W, H, leftW, rightStartX: leftW, spineGap: 0, rightW: W - leftW };
+  }
+
+  function resizeCanvas() {
+    if (!els || !els.canvas) return;
+    const { W, H } = getMetrics();
+    const dpr = window.devicePixelRatio || 1;
+    els.canvas.width = Math.round(W * dpr);
+    els.canvas.height = Math.round(H * dpr);
+    els.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function resetCurl() {
+    if (!els) return;
+    els.leftFront.style.clipPath = "none";
+    els.rightFront.style.clipPath = "none";
+    els.verso.style.visibility = "hidden";
+    els.verso.style.opacity = "1";
+    els.verso.style.clipPath = "none";
+    els.leftIncoming.style.opacity = "0";
+    const { W, H } = getMetrics();
+    els.ctx.clearRect(0, 0, W, H);
+  }
+
+  function clearPrepared() {
+    if (!els) return;
+    els.leftIncoming.innerHTML = "";
+    els.leftIncoming.style.opacity = "0";
+    els.leftUnderContent.innerHTML = "";
+    els.rightUnderContent.innerHTML = "";
+    els.versoContent.innerHTML = "";
+    FOLD.underKey = "";
+  }
+
+  function blankVerso(day) {
+    return `<div style="padding:9%;height:100%;display:flex;flex-direction:column;justify-content:space-between;color:var(--cad-mu);">
+      <div style="display:flex;justify-content:space-between;font:500 9px "DM Mono",monospace;letter-spacing:.14em;text-transform:uppercase;border-bottom:1px solid var(--cad-rule);padding-bottom:6px;">
+        <span>verso · summary</span><span>${esc(day.short)}</span>
+      </div>
+      <div style="opacity:.26;display:flex;flex-direction:column;gap:8px;">
+        <div style="height:8px;width:60%;background:var(--cad-ink);border-radius:2px"></div>
+        <div style="height:6px;width:100%;background:var(--cad-ink);border-radius:2px"></div>
+        <div style="height:6px;width:84%;background:var(--cad-ink);border-radius:2px"></div>
+      </div>
+      <div style="font:500 9px "DM Mono",monospace;letter-spacing:.14em;text-transform:uppercase;border-top:1px solid var(--cad-rule);padding-top:6px;">back of the leaf</div>
+    </div>`;
+  }
+
+  function mirrorSummary(day, m) {
+    const offsetLeft = m.leftW - m.spineGap - m.rightW;
+    return `<div style="width:100%;height:100%;position:relative;background:var(--cad-paper)">
+      <div style="position:absolute;top:0;left:${offsetLeft.toFixed(2)}px;width:${m.rightW.toFixed(2)}px;height:100%;transform:scaleX(-1);overflow:hidden;background:var(--cad-paper)">
+        ${summaryInner(day)}
+        <div class="cad-spine-shadow r"></div>
+      </div>
+    </div>`;
+  }
+
+  function canFlip(dir) {
+    const iso = viewIso();
+    return dir > 0 ? iso < tomorrowIso() : iso > startIso();
+  }
+
+  function prepareCurlLayers(dir) {
+    const from = viewIso();
+    const target = clampDate(shiftIso(from, dir));
+    if (target === from) return false;
+    const key = dir + ":" + target;
+    if (FOLD.underKey === key) return true;
+    FOLD.underKey = key;
+    els.leftFront.style.clipPath = "none";
+    els.rightFront.style.clipPath = "none";
+    els.leftIncoming.style.opacity = "0";
+    els.verso.style.opacity = "1";
+    const m = getMetrics();
+    if (dir > 0) {
+      els.rightUnderContent.innerHTML = summaryInner(dayModel(target));
+      els.leftIncoming.innerHTML = ledgerInner(dayModel(target));
+      els.versoContent.innerHTML = blankVerso(dayModel(from));
+    } else {
+      els.leftUnderContent.innerHTML = ledgerInner(dayModel(target));
+      els.versoContent.innerHTML = mirrorSummary(dayModel(target), m);
+    }
+    return true;
+  }
+
+  function constrainPointerToSpine(px, py, isTop, dir, m) {
+    const { W, H, leftW, rightStartX, rightW } = m;
+    const fwd = dir > 0;
+    const hingeX = fwd ? rightStartX : leftW;
+    const pageW = fwd ? rightW : leftW;
+    const a1 = isTop ? { x: hingeX, y: 0 } : { x: hingeX, y: H };
+    const a2 = isTop ? { x: hingeX, y: H } : { x: hingeX, y: 0 };
+    let x = px, y = py;
+    if (fwd && x > W - 1.5) x = W - 1.5;
+    if (!fwd && x < 1.5) x = 1.5;
+    let dx = x - a1.x, dy = y - a1.y, d = Math.hypot(dx, dy);
+    if (d > pageW) { const s = pageW / d; x = a1.x + dx * s; y = a1.y + dy * s; }
+    dx = x - a2.x; dy = y - a2.y;
+    const max2 = Math.hypot(pageW, H);
+    d = Math.hypot(dx, dy);
+    if (d > max2) { const s = max2 / d; x = a2.x + dx * s; y = a2.y + dy * s; }
+    return { x, y };
+  }
+
+  function clipPolyHalfPlane(poly, mx, my, nx, ny, keepNegative) {
+    const out = [];
+    const n = poly.length;
+    if (!n) return out;
+    const dist = (p) => (p.x - mx) * nx + (p.y - my) * ny;
+    const inside = (d) => (keepNegative ? d <= 1e-6 : d >= -1e-6);
+    for (let i = 0; i < n; i++) {
+      const A = poly[i], B = poly[(i + 1) % n];
+      const dA = dist(A), dB = dist(B);
+      const inA = inside(dA), inB = inside(dB);
+      if (inA && inB) out.push(B);
+      else if (inA && !inB) {
+        const t = dA / (dA - dB);
+        out.push({ x: A.x + t * (B.x - A.x), y: A.y + t * (B.y - A.y) });
+      } else if (!inA && inB) {
+        const t = dA / (dA - dB);
+        out.push({ x: A.x + t * (B.x - A.x), y: A.y + t * (B.y - A.y) });
+        out.push(B);
+      }
+    }
+    return out;
+  }
+
+  function renderCurlFrame(px, py, isTop, dir) {
+    if (!els) return;
+    const m = getMetrics();
+    const { W, H, leftW, rightStartX, rightW } = m;
+    const fwd = dir > 0;
+    const P = constrainPointerToSpine(px, py, isTop, dir, m);
+    const C = fwd
+      ? (isTop ? { x: W, y: 0 } : { x: W, y: H })
+      : (isTop ? { x: 0, y: 0 } : { x: 0, y: H });
+
+    const dx = C.x - P.x, dy = C.y - P.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 2) { resetCurl(); return; }
+
+    const nx = dx / dist, ny = dy / dist;
+    const mx = (C.x + P.x) * 0.5, my = (C.y + P.y) * 0.5;
+    const pageX0 = fwd ? rightStartX : 0;
+    const pageW = fwd ? rightW : leftW;
+    const pageRect = [
+      { x: pageX0, y: 0 }, { x: pageX0 + pageW, y: 0 },
+      { x: pageX0 + pageW, y: H }, { x: pageX0, y: H },
+    ];
+    const frontPoly = clipPolyHalfPlane(pageRect, mx, my, nx, ny, true);
+    const foldedPoly = clipPolyHalfPlane(pageRect, mx, my, nx, ny, false);
+    const frontLayer = fwd ? els.rightFront : els.leftFront;
+
+    if (frontPoly.length >= 3) {
+      frontLayer.style.clipPath = `polygon(${frontPoly.map((pt) => `${(pt.x - pageX0).toFixed(2)}px ${pt.y.toFixed(2)}px`).join(", ")})`;
+    } else {
+      frontLayer.style.clipPath = "polygon(0 0, 0 0, 0 0)";
+    }
+
+    const reflect = (pt) => {
+      const d = (pt.x - mx) * nx + (pt.y - my) * ny;
+      return { x: pt.x - 2 * d * nx, y: pt.y - 2 * d * ny };
+    };
+    const reflected = foldedPoly.map(reflect);
+    const progress = fwd
+      ? Math.max(0, Math.min(1, (W - P.x) / (2 * rightW)))
+      : Math.max(0, Math.min(1, P.x / (2 * leftW)));
+
+    if (reflected.length >= 3) {
+      els.verso.style.visibility = "visible";
+      els.verso.style.clipPath = `polygon(${reflected.map((pt) => `${pt.x.toFixed(2)}px ${pt.y.toFixed(2)}px`).join(", ")})`;
+      els.verso.style.opacity = fwd && progress > 0.84 ? Math.max(0, (1 - progress) / 0.16).toFixed(3) : "1";
+      els.versoSurface.style.width = `${pageW}px`;
+      els.versoSurface.style.height = `${H}px`;
+      const r00 = 1 - 2 * nx * nx, r01 = -2 * nx * ny;
+      const r10 = -2 * nx * ny, r11 = 1 - 2 * ny * ny;
+      const o = reflect({ x: pageX0, y: 0 });
+      els.versoSurface.style.transform = `matrix(${r00.toFixed(5)}, ${r10.toFixed(5)}, ${r01.toFixed(5)}, ${r11.toFixed(5)}, ${o.x.toFixed(2)}, ${o.y.toFixed(2)})`;
+    } else {
+      els.verso.style.visibility = "hidden";
+    }
+
+    if (fwd && FOLD.mode !== "peek-in" && FOLD.mode !== "peek-out") {
+      const fade = Math.max(0, Math.min(1, (progress - 0.30) / 0.54));
+      els.leftIncoming.style.opacity = fade.toFixed(3);
+    }
+
+    drawCurlLighting(m, mx, my, nx, ny, dist, reflected, progress, pageX0, pageW);
+  }
+
+  function drawCurlLighting(m, mx, my, nx, ny, dist, reflected, progress, pageX0, pageW) {
+    const ctx = els.ctx;
+    const { W, H } = m;
+    ctx.clearRect(0, 0, W, H);
+    if (reflected.length < 3) return;
+    const arch = Math.sin(progress * Math.PI);
+    const strength = progress < 0.01 || progress > 0.99 ? 0 : Math.max(0.14 * Math.min(1, progress * 12), arch);
+    if (strength <= 0.005) return;
+    const path = () => {
+      ctx.beginPath();
+      reflected.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+      ctx.closePath();
+    };
+
+    ctx.save();
+    path();
+    ctx.shadowColor = `rgba(20, 26, 34, ${(0.26 * strength).toFixed(3)})`;
+    ctx.shadowBlur = 12 + 18 * strength;
+    ctx.shadowOffsetX = -nx * (4 + 7 * strength);
+    ctx.shadowOffsetY = 3 + 4 * strength;
+    ctx.fillStyle = "rgba(238, 240, 237, 0.01)";
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    path();
+    ctx.clip();
+    const band = Math.min(pageW * 0.45, Math.max(24, dist * 0.32));
+    const gv = ctx.createLinearGradient(mx, my, mx - nx * band, my - ny * band);
+    gv.addColorStop(0, `rgba(20, 26, 34, ${(0.15 * strength).toFixed(3)})`);
+    gv.addColorStop(0.14, `rgba(255, 255, 252, ${(0.5 * strength).toFixed(3)})`);
+    gv.addColorStop(0.38, `rgba(255, 255, 252, ${(0.14 * strength).toFixed(3)})`);
+    gv.addColorStop(0.75, "rgba(20, 26, 34, 0.025)");
+    gv.addColorStop(1, "rgba(20, 26, 34, 0)");
+    ctx.fillStyle = gv;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+
+    ctx.save();
+    const uw = Math.min(48, Math.max(12, dist * 0.22));
+    const gu = ctx.createLinearGradient(mx, my, mx + nx * uw, my + ny * uw);
+    gu.addColorStop(0, `rgba(20, 26, 34, ${(0.17 * strength).toFixed(3)})`);
+    gu.addColorStop(0.5, `rgba(20, 26, 34, ${(0.055 * strength).toFixed(3)})`);
+    gu.addColorStop(1, "rgba(20, 26, 34, 0)");
+    ctx.beginPath();
+    ctx.rect(pageX0, 0, pageW, H);
+    ctx.clip();
+    ctx.beginPath();
+    const tx = -ny * 2400, ty = nx * 2400;
+    ctx.moveTo(mx - tx, my - ty);
+    ctx.lineTo(mx + tx, my + ty);
+    ctx.lineTo(mx + tx + nx * uw, my + ty + ny * uw);
+    ctx.lineTo(mx - tx + nx * uw, my - ty + ny * uw);
+    ctx.closePath();
+    ctx.fillStyle = gu;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /* ---------------- animation & turns ---------------- */
+  function cancelAnim() {
+    if (FOLD.anim) clearInterval(FOLD.anim);
+    FOLD.anim = null;
+    FOLD.mode = "idle";
+  }
+
+  function animateCurlTo(fromX, fromY, toX, toY, isTop, dir, duration, mode, withArc, done) {
+    cancelAnim();
+    FOLD.mode = mode;
+    const start = performance.now();
+    const { H } = getMetrics();
+    const arc = withArc ? (isTop ? 1 : -1) * Math.min(H * 0.14, 64) : 0;
+    FOLD.anim = setInterval(() => {
+      const t = Math.min(1, (performance.now() - start) / duration);
+      const ease = 1 - Math.pow(1 - t, 3);
+      const x = fromX + (toX - fromX) * ease;
+      const y = fromY + (toY - fromY) * ease + Math.sin(t * Math.PI) * arc;
+      renderCurlFrame(x, y, isTop, dir);
+      if (t >= 1) {
+        clearInterval(FOLD.anim);
+        FOLD.anim = null;
+        FOLD.mode = "idle";
+        if (done) done();
+      }
+    }, 16);
+  }
+
+  function commitTurn(dir) {
+    cadUi.date = clampDate(shiftIso(viewIso(), dir));
+    paint(viewIso());
+  }
+
+  function getCornerEndpoints(corner) {
+    const { W, H, leftW, rightStartX, rightW } = getMetrics();
+    const fwd = corner === "tr" || corner === "br";
+    const isTop = corner === "tr" || corner === "tl";
+    const y = isTop ? 2 : H - 2;
+    if (fwd) {
+      return { restX: W - 2, restY: y, doneX: rightStartX - rightW + 2, doneY: y, dir: 1, isTop };
+    }
+    return { restX: 2, restY: y, doneX: 2 * leftW - 2, doneY: y, dir: -1, isTop };
+  }
+
+  function triggerFlip(dir, corner) {
+    if (FOLD.anim || FOLD.drag || !els) return;
+    if (!canFlip(dir)) {
+      toast(dir > 0 ? "That’s the last page" : "That’s the first page");
+      return;
+    }
+    const c = corner || (dir > 0 ? "br" : "tl");
+    const ep = getCornerEndpoints(c);
+    if (!prepareCurlLayers(dir)) return;
+    const { H } = getMetrics();
+    const sx = dir > 0 ? ep.restX - 24 : ep.restX + 30;
+    const sy = ep.isTop ? 18 : H - 18;
+    animateCurlTo(sx, sy, ep.doneX, ep.doneY, ep.isTop, dir, 560, "turning", true, () => commitTurn(dir));
+  }
+
+  function goToday() {
+    if (FOLD.anim || FOLD.drag) return;
+    cadUi.date = todayIso();
+    paint(viewIso());
+  }
+
+  /* ---------------- pointer: corner drag / click / hover peek ---------------- */
+  const INTERACTIVE = "input, textarea, select, button, label, a";
+
+  function stagePt(e) {
+    const r = els.book.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  function detectHoverCorner(x, y, active) {
+    const { W, H } = getMetrics();
+    const base = Math.max(42, Math.min(60, W * 0.045));
+    const hs = active ? base + 26 : base;
+    if (canFlip(-1)) {
+      if (x <= hs && y <= hs) return "tl";
+      if (x <= hs && y >= H - hs) return "bl";
+    }
+    if (canFlip(1)) {
+      if (x >= W - hs && y <= hs) return "tr";
+      if (x >= W - hs && y >= H - hs) return "br";
+    }
+    return null;
+  }
+
+  function detectCornerZone(x, y) {
+    const { W, H } = getMetrics();
+    const cw = Math.max(78, Math.min(124, W * 0.14));
+    const ch = Math.max(78, Math.min(124, H * 0.25));
+    const strip = Math.max(24, W * 0.045);
+    if (canFlip(-1)) {
+      if (x <= cw && y <= ch) return "tl";
+      if (x <= cw && y >= H - ch) return "bl";
+      if (x <= strip) return y < H * 0.5 ? "tl" : "bl";
+    }
+    if (canFlip(1)) {
+      if (x >= W - cw && y <= ch) return "tr";
+      if (x >= W - cw && y >= H - ch) return "br";
+      if (x >= W - strip) return y < H * 0.5 ? "tr" : "br";
+    }
+    return null;
+  }
+
+  let cursor = "default";
+  function setCursor(c) {
+    if (!els || cursor === c) return;
+    cursor = c;
+    els.book.style.cursor = c;
+  }
+
+  function startPeek(corner) {
+    clearTimeout(FOLD.cleanupT);
+    if (FOLD.drag || FOLD.mode === "turning" || !els) return;
+    const ep = getCornerEndpoints(corner);
+    if (!canFlip(ep.dir)) return;
+    if (!prepareCurlLayers(ep.dir)) return;
+    const { H, leftW, rightW } = getMetrics();
+    const peek = ep.dir > 0 ? Math.min(84, rightW * 0.19) : Math.min(96, leftW * 0.12);
+    const tx = ep.dir > 0 ? ep.restX - peek : ep.restX + peek;
+    const ty = ep.isTop ? peek * 0.72 : H - peek * 0.72;
+    animateCurlTo(ep.restX, ep.restY, tx, ty, ep.isTop, ep.dir, 200, "peek-in", false, null);
+  }
+
+  function endPeek() {
+    if (FOLD.drag || FOLD.mode === "turning" || !FOLD.hover) return;
+    const ep = getCornerEndpoints(FOLD.hover);
+    animateCurlTo(ep.restX, ep.restY, ep.restX, ep.restY, ep.isTop, ep.dir, 120, "peek-out", false, () => {
+      if (!FOLD.drag && !FOLD.hover && FOLD.mode === "idle") {
+        resetCurl();
+        clearPrepared();
+      }
+    });
+  }
+
+  function onBookMove(e) {
+    if (!els) return;
+    const pt = stagePt(e);
+    if (FOLD.drag && e.pointerId === FOLD.drag.pointerId) {
+      if (Math.hypot(pt.x - FOLD.drag.startX, pt.y - FOLD.drag.startY) > 6) FOLD.drag.moved = true;
+      FOLD.drag.x = pt.x;
+      FOLD.drag.y = pt.y;
+      renderCurlFrame(pt.x, pt.y, FOLD.drag.isTop, FOLD.drag.dir);
+      return;
+    }
+    if (FOLD.mode === "turning") { setCursor("default"); return; }
+    const inControl = e.target.closest && e.target.closest(INTERACTIVE);
+    const hover = inControl ? null : detectHoverCorner(pt.x, pt.y, !!FOLD.hover);
+    setCursor(hover ? "pointer" : "default");
+    if (e.pointerType === "mouse" && hover !== FOLD.hover) {
+      FOLD.hover = hover;
+      if (hover) {
+        startPeek(hover);
+      } else {
+        endPeek();
+        clearTimeout(FOLD.cleanupT);
+        FOLD.cleanupT = setTimeout(() => {
+          if (!FOLD.drag && !FOLD.hover && FOLD.mode === "idle" && els) {
+            resetCurl();
+            clearPrepared();
+          }
+        }, 360);
+      }
+    }
+  }
+
+  function onBookLeave() {
+    if (FOLD.drag) return;
+    setCursor("default");
+    if (FOLD.hover) {
+      const corner = FOLD.hover;
+      FOLD.hover = null;
+      const ep = getCornerEndpoints(corner);
+      animateCurlTo(ep.restX, ep.restY, ep.restX, ep.restY, ep.isTop, ep.dir, 120, "peek-out", false, () => {
+        if (!FOLD.drag && !FOLD.hover && FOLD.mode === "idle") { resetCurl(); clearPrepared(); }
+      });
+    }
+  }
+
+  function onBookDown(e) {
+    if (!els || FOLD.mode === "turning" || FOLD.drag) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (e.target.closest && e.target.closest(INTERACTIVE)) return;
+    const pt = stagePt(e);
+    const corner = detectCornerZone(pt.x, pt.y);
+    if (!corner) return;
+    const ep = getCornerEndpoints(corner);
+    if (!canFlip(ep.dir)) return;
+
+    e.preventDefault();
+    clearTimeout(FOLD.cleanupT);
+    cancelAnim();
+    FOLD.drag = {
+      pointerId: e.pointerId, corner, dir: ep.dir, isTop: ep.isTop,
+      startX: pt.x, startY: pt.y, x: pt.x, y: pt.y, moved: false,
+    };
+    setCursor("default");
+    prepareCurlLayers(ep.dir);
+    try { els.book.setPointerCapture(e.pointerId); } catch (_) {}
+    renderCurlFrame(pt.x, pt.y, ep.isTop, ep.dir);
+  }
+
+  function finishDrag(e) {
+    if (!FOLD.drag) return;
+    if (e && e.pointerId !== undefined && e.pointerId !== FOLD.drag.pointerId) return;
+    const drag = FOLD.drag;
+    FOLD.drag = null;
+    if (e && e.pointerId !== undefined) {
+      try { els.book.releasePointerCapture(e.pointerId); } catch (_) {}
+    }
+    const ep = getCornerEndpoints(drag.corner);
+    const { W, leftW, rightW } = getMetrics();
+    const x = drag.x;
+
+    if (!drag.moved) {
+      animateCurlTo(x, drag.y, ep.doneX, ep.doneY, ep.isTop, drag.dir, 480, "turning", true, () => commitTurn(drag.dir));
+      return;
+    }
+    const passed = drag.dir > 0 ? x < W - rightW * 0.45 : x > leftW * 0.35;
+    if (passed) {
+      animateCurlTo(x, drag.y, ep.doneX, ep.doneY, ep.isTop, drag.dir, 380, "turning", true, () => commitTurn(drag.dir));
+    } else {
+      animateCurlTo(x, drag.y, ep.restX, ep.restY, ep.isTop, drag.dir, 260, "turning", false, () => {
+        FOLD.hover = null;
+        resetCurl();
+        clearPrepared();
+      });
+    }
+  }
+
+  window.addEventListener("pointerup", finishDrag);
+  window.addEventListener("pointercancel", finishDrag);
 
   /* ---------------- events ---------------- */
   document.addEventListener("click", (e) => {
@@ -567,16 +989,14 @@
       root.dataset.cadTheme = root.dataset.cadTheme === "night" ? "" : "night";
       return;
     }
-    if ("cadPrev" in d) { runFlip(-1); return; }
-    if ("cadNext" in d) { runFlip(1); return; }
     if ("cadToday" in d) { goToday(); return; }
-    if (cadUi.anim || cadUi.peel) return;
+    if (FOLD.anim || FOLD.drag) return;
 
-    if (d.cadS) { cadUi.sub = d.cadS; paint(iso, { draft: titleDraft() }); return; }
-    if (d.cadL) { cadUi.len = +d.cadL; cadUi.custom = ""; paint(iso, { draft: titleDraft() }); return; }
+    if (d.cadS) { cadUi.sub = d.cadS; paint(iso, { draft: draftValue() }); return; }
+    if (d.cadL) { cadUi.len = +d.cadL; cadUi.custom = ""; paint(iso, { draft: draftValue() }); return; }
 
     if (d.cadDone) {
-      const x = dayBlocks(iso).find((x) => String(x.id) === String(d.cadDone));
+      const x = dayBlocks(iso).find((b) => String(b.id) === String(d.cadDone));
       if (!x) return;
       x.done = !x.done;
       adjustTime(iso, x.s, x.done ? x.m : -x.m);
@@ -601,8 +1021,8 @@
     if (d.cadFit) {
       const q = cad.queue.find((x) => String(x.id) === String(d.cadFit));
       if (!q) return;
-      const a = place(q, iso);
-      toast(a === false ? "No free slot left on this page" : "Pencilled in at " + fmt(a));
+      const at = place(q, iso);
+      toast(at === false ? "No free slot left on this page" : "Pencilled in at " + fmt(at));
       persist();
       paint(iso);
       return;
@@ -682,66 +1102,25 @@
     }
   });
 
-  // Swipe and corner-peel on the paper.
-  document.addEventListener("pointerdown", (e) => {
-    if (typeof ui !== "undefined" && ui.view !== "cadence") return;
-    if (cadUi.anim || cadUi.peel || !els) return;
-    if (e.pointerType === "mouse" && e.button !== 0) return;
-    if (e.target.closest("input, textarea, select, button, label, a")) return;
-    if (!e.target.closest(".cad-book")) return;
-    const r = els.book.getBoundingClientRect();
-    const grab = Math.max(90, r.width * 0.13);
-    if (e.clientX > r.right - grab && e.clientY > r.bottom - grab) {
-      const ctx = beginFlip(1);
-      if (!ctx) return;
-      cadUi.peel = { ctx, p: 0, startX: e.clientX };
-      applyFlip(ctx, 0);
-      e.preventDefault();
-      return;
-    }
-    swipe = { x: e.clientX, y: e.clientY };
-  });
-
-  document.addEventListener("pointermove", (e) => {
-    if (!cadUi.peel) return;
-    cadUi.peel.p = Math.max(0, Math.min(1, (cadUi.peel.startX - e.clientX) / 240));
-    applyFlip(cadUi.peel.ctx, cadUi.peel.p);
-  });
-
-  document.addEventListener("pointerup", (e) => {
-    if (cadUi.peel) {
-      const ctx = cadUi.peel.ctx, p = cadUi.peel.p;
-      cadUi.peel = null;
-      if (p > 0.35) animateTo(ctx, p, 1, true);
-      else animateTo(ctx, p, 0, false);
-      return;
-    }
-    if (swipe) {
-      const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
-      swipe = null;
-      if (Math.abs(dx) >= 70 && Math.abs(dx) > Math.abs(dy)) runFlip(dx < 0 ? 1 : -1);
-    }
-  });
-
   document.addEventListener("keydown", (e) => {
     if (typeof ui !== "undefined" && ui.view !== "cadence") return;
     const typing = /INPUT|TEXTAREA|SELECT/.test((document.activeElement && document.activeElement.tagName) || "");
     if (typing) return;
-    if (e.key === "ArrowLeft") { e.preventDefault(); runFlip(-1); }
-    if (e.key === "ArrowRight") { e.preventDefault(); runFlip(1); }
+    if (e.key === "ArrowLeft") { e.preventDefault(); triggerFlip(-1, "tl"); }
+    if (e.key === "ArrowRight") { e.preventDefault(); triggerFlip(1, "br"); }
   });
 
   let rz;
   window.addEventListener("resize", () => {
-    if (typeof ui !== "undefined" && ui.view === "cadence" && !cadUi.anim && !cadUi.peel) {
+    if (typeof ui !== "undefined" && ui.view === "cadence" && !FOLD.anim && !FOLD.drag) {
       clearTimeout(rz);
-      rz = setTimeout(() => paint(viewIso(), { draft: titleDraft() }), 180);
+      rz = setTimeout(() => paint(viewIso(), { draft: draftValue() }), 180);
     }
   });
 
   setInterval(() => {
-    if (typeof ui !== "undefined" && ui.view === "cadence" && !cadUi.anim && !cadUi.peel && isToday(viewIso())) {
-      paint(viewIso(), { draft: titleDraft() });
+    if (typeof ui !== "undefined" && ui.view === "cadence" && !FOLD.anim && !FOLD.drag && !FOLD.hover && isToday(viewIso())) {
+      paint(viewIso(), { draft: draftValue() });
     }
   }, 60000);
 
@@ -749,7 +1128,7 @@
     const root = document.getElementById("view-cadence");
     if (!root) return;
     if (typeof ui !== "undefined" && ui.view && ui.view !== "cadence" && root.dataset.ready) return;
-    paint(viewIso(), { draft: titleDraft() });
+    paint(viewIso(), { draft: draftValue() });
   }
 
   global.renderCadence = renderCadence;
