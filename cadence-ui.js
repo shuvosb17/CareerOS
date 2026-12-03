@@ -1,10 +1,11 @@
 /* ==========================================================================
    Cadence — study planner (section 08).
-   turn.js day flip with 64.5% / 35.5% spread; subjects from qb (minus job).
+   24-hour AM | PM spread (64.5% / 35.5%) with a hand-built page curl.
+   No external libraries: the right page is cloned into a sheet that lifts
+   off the spine in 3D, so both pages keep their different widths.
    ========================================================================== */
 (function (global) {
-  const D0 = 6, D1 = 23, HROW = 56, GOAL = 360;
-  const LEFT_RATIO = 0.645;
+  const D0 = 6, D1 = 23, GOAL = 360;
   const LENS = [[15, "15m"], [30, "30m"], [45, "45m"], [60, "1h"], [90, "1.5h"], [120, "2h"]];
   const PALETTE = ["#ffb35c", "#8fc7ff", "#a6e08a", "#ffe066", "#7fe0d0", "#d9a6ff"];
 
@@ -12,14 +13,13 @@
     date: null,
     sub: null,
     len: 60,
-    flt: "",
-    turning: false,
-    book: null,
-    leftW: 0,
-    rightW: 0,
-    bookH: 0,
-    ignoreTurned: false,
+    custom: "",
+    anim: null,
+    peel: null,
   };
+
+  let els = null;
+  let swipe = null;
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -85,9 +85,11 @@
     return `${dt.getFullYear()}-${p(dt.getMonth() + 1)}-${p(dt.getDate())}`;
   }
 
+  function tomorrowIso() { return shiftIso(todayIso(), 1); }
+
   function clampDate(iso) {
     const lo = startIso();
-    const hi = todayIso();
+    const hi = tomorrowIso();
     if (iso < lo) return lo;
     if (iso > hi) return hi;
     return iso;
@@ -113,6 +115,8 @@
     const h = Math.floor(m / 60);
     return `${(h % 12) || 12}:${String(m % 60).padStart(2, "0")}${h < 12 ? "a" : "p"}`;
   }
+
+  function hourLabel(h) { return `${(h % 12) || 12}${h < 12 ? "a" : "p"}`; }
 
   function dur(m) {
     return m >= 60 ? (m % 60 ? (m / 60).toFixed(1) : m / 60) + "h" : m + "m";
@@ -203,7 +207,11 @@
     if (typeof save === "function") save();
   }
 
-  function daysToBcs() {
+  function daysToBcs(iso) {
+    if (typeof TOTAL_DAYS === "number" && typeof START_DATE !== "undefined") {
+      const n = Math.round((parseIso(iso) - START_DATE) / 86400000) + 1;
+      return Math.max(0, TOTAL_DAYS - n);
+    }
     if (typeof TOTAL_DAYS === "number" && typeof TODAY === "number") {
       return Math.max(0, TOTAL_DAYS - Math.max(0, TODAY));
     }
@@ -214,324 +222,358 @@
     if (typeof save === "function") save();
   }
 
-  function measureBook(root) {
-    const pad = 32;
-    const visW = Math.max(640, (root.clientWidth || window.innerWidth) - pad);
-    const leftW = Math.round(visW * LEFT_RATIO);
-    const rightW = Math.max(220, visW - leftW);
-    const bookH = Math.max(620, Math.min(window.innerHeight - 160, 900));
-    cadUi.leftW = leftW;
-    cadUi.rightW = rightW;
-    cadUi.bookH = bookH;
-    return { visW: leftW + rightW, leftW, rightW, bookH, turnW: 2 * leftW };
-  }
-
-  function timelineHtml(iso) {
-    const blocks = dayBlocks(iso);
-    const onToday = isToday(iso);
-    const n = nowM();
-    const flt = cadUi.flt;
-    const vb = blocks.filter((b) => !flt || b.s === flt);
-    let tl = "";
-    for (let i = D0; i <= D1; i++) tl += `<div class="cad-hr"><span>${fmt(i * 60)}</span></div>`;
-    tl += vb.map((b) => `<div class="cad-e ${b.done ? "done" : ""}" style="top:${(b.at - D0 * 60) / 60 * HROW}px;height:${Math.max(b.m / 60 * HROW, 34)}px">
-      <button type="button" class="cad-box" data-cad-done="${b.id}" aria-label="Mark done">${b.done ? "✓" : ""}</button>
-      <div class="cad-t"><span ${cStyle(b.s)}>${esc(b.t)}</span><small>${esc(cadName(b.s))}, ${dur(b.m)}</small></div>
-      <button type="button" class="cad-x" data-cad-del="${b.id}" aria-label="Remove">✕</button>
-    </div>`).join("");
-    if (onToday && n >= D0 * 60 && n <= D1 * 60) {
-      tl += `<div class="cad-now" style="top:${(n - D0 * 60) / 60 * HROW}px"><b>now</b></div>`;
+  function customMins() {
+    const v = String(cadUi.custom || "").trim();
+    if (!v) return 0;
+    if (typeof parseMins === "function") {
+      const sec = parseMins(v);
+      return sec > 0 ? Math.round(sec / 60) : 0;
     }
-    return tl;
+    const m = parseFloat(v.replace(/[^\d.]/g, ""));
+    return m > 0 ? m : 0;
   }
 
-  function leftPageHtml(iso) {
-    const subs = cadSubjects();
-    const onToday = isToday(iso);
-    const flt = cadUi.flt;
-    const canPrev = iso > startIso();
-    return `
-<div class="cad-page-inner cad-left-inner">
-  <button type="button" class="cad-edge-prev" data-cad-prev ${canPrev ? "" : "disabled"} aria-label="Turn to previous day" title="Previous day"></button>
-  <div class="cad-head">
-    <div>
-      <h1>Study ledger</h1>
-      <div class="cad-date-row">
-        <p class="cad-date cad-hand">${esc(fmtDateLabel(iso))}</p>
-        ${onToday ? "" : `<button type="button" class="cad-today" data-cad-today>Today</button>`}
+  /* ---------------- one day of data ---------------- */
+  function dayModel(iso) {
+    const cad = ensureCad();
+    return {
+      iso,
+      date: fmtDateLabel(iso),
+      short: fmtShort(iso),
+      blocks: dayBlocks(iso),
+      studied: studiedMins(iso),
+      queue: cad.queue,
+      today: isToday(iso),
+      tomorrow: iso === tomorrowIso(),
+      stamp: daysToBcs(iso),
+      first: iso <= startIso(),
+      last: iso >= tomorrowIso(),
+    };
+  }
+
+  /* ---------------- page HTML ---------------- */
+  function halfInner(day, which) {
+    const base = which === "am" ? 0 : 720;
+    let labels = "";
+    for (let i = 0; i < 12; i++) {
+      labels += `<span class="cad-lbl" style="top:${(i / 12) * 100}%">${hourLabel((base / 60 + i) % 24)}</span>`;
+    }
+    let evs = "";
+    day.blocks.forEach((b) => {
+      if (b.at < base || b.at >= base + 720) return;
+      evs += `<div class="cad-blk${b.done ? " done" : ""}" style="top:${((b.at - base) / 720) * 100}%;height:${Math.max((b.m / 720) * 100, 4.2)}%;${cStyle(b.s).slice(6, -1)}">
+        <button type="button" class="cad-box" data-cad-done="${b.id}" aria-label="Mark done">${b.done ? "✓" : ""}</button>
+        <div class="cad-blk-t"><span>${esc(b.t)}</span><small>${esc(cadName(b.s))}, ${dur(b.m)}</small></div>
+        <button type="button" class="cad-x" data-cad-del="${b.id}" aria-label="Remove">✕</button>
+      </div>`;
+    });
+    if (day.today) {
+      const n = nowM();
+      if (n >= base && n < base + 720) {
+        evs += `<div class="cad-now" style="top:${((n - base) / 720) * 100}%"><b>now</b></div>`;
+      }
+    }
+    const mins = day.blocks.filter((b) => b.at >= base && b.at < base + 720).reduce((x, b) => x + b.m, 0);
+    return `<section class="cad-half">
+      <header class="cad-half-head">
+        <span class="cad-tag">${which.toUpperCase()}</span>
+        <span class="cad-range">${which === "am" ? "12:00a – 11:59a" : "12:00p – 11:59p"}</span>
+        <span class="cad-sum">${mins ? dur(mins) + " planned" : "empty"}</span>
+      </header>
+      <div class="cad-rows">
+        <div class="cad-labels">${labels}</div>
+        <div class="cad-track">${evs}</div>
       </div>
-    </div>
-    <div class="cad-stamp"><span class="n">${daysToBcs()}</span><small>days to BCS</small></div>
-  </div>
-  <div class="cad-write">
-    <div class="cad-line">
-      <label class="cad-hand" for="cadTitle-${esc(iso)}">Next I’ll study</label>
-      <input id="cadTitle-${esc(iso)}" class="cad-title-input" type="text" placeholder="a chapter or topic…" autocomplete="off">
-    </div>
-    <div class="cad-opts"><span class="cad-k cad-hand">subject</span><span class="cad-opts cad-subs">${
-      subs.length
-        ? subs.map((s) => `<button type="button" class="cad-hl ${s.id === cadUi.sub ? "on" : ""}" ${cStyle(s.id)} data-cad-s="${esc(s.id)}">${esc(s.name)}</button>`).join("")
-        : `<span class="cad-empty">Add a subject in Exam first.</span>`
-    }</span></div>
-    <div class="cad-opts"><span class="cad-k cad-hand">for</span><span class="cad-opts">${
-      LENS.map(([m, n]) => `<button type="button" class="cad-hl ${m === cadUi.len ? "on" : ""}" style="--c:var(--cad-rule)" data-cad-l="${m}">${n}</button>`).join("")
-    }</span><button type="button" class="cad-go" data-cad-add>Write it down</button></div>
-  </div>
-  <div class="cad-opts" style="margin-bottom:6px"><span class="cad-k cad-hand">show</span><span class="cad-opts">${
-    [["All", ""], ...subs.map((s) => [s.name, s.id])].map(([n, id]) =>
-      `<button type="button" class="cad-hl ${flt === id ? "on" : ""}" ${id ? cStyle(id) : 'style="--c:var(--cad-rule)"'} data-cad-f="${esc(id)}">${esc(n)}</button>`
-    ).join("")
-  }</span></div>
-  <div class="cad-tl">${timelineHtml(iso)}</div>
-</div>`;
+    </section>`;
   }
 
-  function rightPageHtml(iso) {
-    const cad = ensureCad();
-    const blocks = dayBlocks(iso);
-    const onToday = isToday(iso);
-    const n = nowM();
-    const flt = cadUi.flt;
-    const studied = studiedMins(iso);
-    const up = onToday
-      ? blocks.filter((b) => !b.done && b.at + b.m > n).sort((a, b) => a.at - b.at)[0]
-      : blocks.filter((b) => !b.done).sort((a, b) => a.at - b.at)[0];
-    const note = up
-      ? `<span class="cad-k">${onToday ? (up.at <= n ? "doing now" : "up next, " + fmt(up.at)) : "on this page"}</span>
-         <h2>${esc(up.t)}</h2>
-         <span class="cad-hand" style="font-size:20px">${esc(cadName(up.s))}, ${dur(up.m)}</span><br>
-         <button type="button" data-cad-done="${up.id}">Tick it off</button>`
-      : `<span class="cad-k">all clear</span><h2>Nothing left on the page.</h2>
-         <span class="cad-hand" style="font-size:20px">Write down a topic on the left.</span>`;
-    const tot = GOAL / 30;
-    const on = Math.min(tot, Math.floor(studied / 30));
-    let g = "";
-    for (let k = 0; k < tot; k += 5) {
-      let s = "";
-      for (let j = 0; j < 5 && k + j < tot; j++) {
+  function tallyInner(studied) {
+    const units = GOAL / 30, on = Math.min(units, Math.floor(studied / 30));
+    let out = "";
+    for (let k = 0; k < units; k += 5) {
+      let g = "";
+      for (let j = 0; j < 5 && k + j < units; j++) {
         const o = k + j < on ? "" : "off";
-        s += j < 4 ? `<i class="${o}"></i>` : `<u class="${o}"></u>`;
+        g += j < 4 ? `<i class="${o}"></i>` : `<u class="${o}"></u>`;
       }
-      g += `<div class="cad-grp">${s}</div>`;
+      out += `<div class="cad-grp">${g}</div>`;
     }
-    const vq = cad.queue.filter((q) => !flt || q.s === flt);
-    const tallyTitle = onToday ? "Today’s tally" : `${fmtShort(iso)} tally`;
-    const addLabel = onToday ? "add to today:" : `add to ${fmtShort(iso)}:`;
-    return `
-<div class="cad-page-inner cad-right-inner">
-  <div class="cad-note">${note}</div>
-  <h3>${esc(tallyTitle)}</h3>
-  <div class="cad-tally" aria-label="Study time">${g}</div>
-  <p class="cad-hand" style="font-size:23px;color:var(--cad-mu)">${dur(studied)} down, ${dur(Math.max(0, GOAL - studied))} to reach ${dur(GOAL)}</p>
-  <div class="cad-sec">
-    <h3>To pencil in <span class="cad-hand" style="font-size:21px;color:var(--cad-mu)">${cad.queue.length ? "(" + cad.queue.length + ")" : ""}</span></h3>
-    <ul class="cad-q">${
-      vq.length
-        ? vq.map((q) => `<li>
-            <span class="cad-t"><span ${cStyle(q.s)}>${esc(q.t)}</span> <small>${dur(q.m)}</small></span>
-            <button type="button" class="cad-pen" data-cad-fit="${q.id}">pencil in</button>
-            <button type="button" class="cad-x" data-cad-qd="${q.id}" aria-label="Remove">✕</button>
-          </li>`).join("")
-        : `<li class="cad-empty">Nothing waiting. Good.</li>`
-    }</ul>
-    <div class="cad-row" style="margin-top:12px"><button type="button" class="cad-sm" data-cad-all>Pencil in all</button></div>
-  </div>
-  <div class="cad-sec">
-    <h3>Studied from books?</h3>
-    <div class="cad-row">
-      <span class="cad-hand" style="font-size:21px;color:var(--cad-mu)">${esc(addLabel)}</span>
-      <button type="button" class="cad-sm" data-cad-log="30">+30m</button>
-      <button type="button" class="cad-sm" data-cad-log="60">+1h</button>
-      <button type="button" class="cad-sm" data-cad-log="120">+2h</button>
-    </div>
-    <form class="cad-row cad-custom" data-cad-custom style="margin-top:10px">
-      <input type="text" name="mins" placeholder="45, 1:30, 90m…" inputmode="text" autocomplete="off" aria-label="Custom minutes">
-      <button type="submit" class="cad-sm">Add</button>
-    </form>
-  </div>
-</div>`;
+    return out;
   }
 
-  function destroyBook() {
-    const $ = global.jQuery;
-    if ($ && cadUi.book && cadUi.book.data("turn")) {
-      try { cadUi.book.turn("destroy"); } catch (e) { /* ignore */ }
-    }
-    cadUi.book = null;
-  }
-
-  function pageSheet(side, iso, leftW, rightW, bookH) {
-    const w = side === "left" ? leftW : rightW;
-    const html = side === "left" ? leftPageHtml(iso) : rightPageHtml(iso);
-    return `<div class="cad-sheet own-size cad-sheet-${side}" style="width:${w}px;height:${bookH}px">${html}</div>`;
-  }
-
-  function bindTurnEvents($book) {
-    $book.off(".cad");
-    $book.on("turning.cad", function (e, page) {
-      if (cadUi.ignoreTurned) return;
-      const iso = viewIso();
-      // Pages 2–3 = previous day; 4–5 = current; 6–7 = next.
-      if (page <= 3 && iso <= startIso()) {
-        e.preventDefault();
-        toast("That’s the first page");
-        return;
-      }
-      if (page >= 6 && iso >= todayIso()) {
-        e.preventDefault();
-        toast("Already on today");
-      }
-    });
-    $book.on("turned.cad", function (e, page) {
-      if (cadUi.ignoreTurned) return;
-      let next = viewIso();
-      if (page <= 3) next = shiftIso(viewIso(), -1);
-      else if (page >= 6) next = shiftIso(viewIso(), 1);
-      else return; // still on current spread (4–5)
-      next = clampDate(next);
-      if (next === viewIso() && page >= 4 && page <= 5) return;
-      cadUi.date = next;
-      cadUi.turning = true;
-      // Recenter window on the new current day at pages 4–5.
-      setTimeout(() => {
-        rebuildFlipbook(true);
-        cadUi.turning = false;
-      }, 30);
-    });
-  }
-
-  function rebuildFlipbook(keepShell) {
-    const root = document.getElementById("view-cadence");
-    if (!root) return;
-    const $ = global.jQuery;
-    if (!$ || typeof $.fn.turn !== "function") {
-      root.innerHTML = `<div class="cad-fallback">Cadence flip engine failed to load.</div>`;
-      return;
-    }
-
-    const cad = ensureCad();
+  function ledgerInner(day) {
     const subs = cadSubjects();
-    if (!cadUi.sub || !subs.some((s) => s.id === cadUi.sub)) {
-      cadUi.sub = subs[0] ? subs[0].id : null;
-    }
-
-    const iso = viewIso();
-    const prev = iso > startIso() ? shiftIso(iso, -1) : null;
-    const next = iso < todayIso() ? shiftIso(iso, 1) : null;
-    const dims = measureBook(root);
-    const { leftW, rightW, bookH, turnW, visW } = dims;
-
-    const night = root.dataset.cadTheme === "night" ? "night" : "";
-    if (!keepShell || !root.querySelector(".cad-flip-wrap")) {
-      root.dataset.ready = "1";
-      if (night) root.dataset.cadTheme = "night";
-      root.innerHTML = `
-<button type="button" class="cad-tg" data-cad-tg aria-label="Night lamp" title="Night lamp">
-  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M9 18h6"/><path d="M10 21h4"/>
-    <path d="M12 3a6 6 0 0 0-4 10.5V15h8v-1.5A6 6 0 0 0 12 3z"/>
-    <path d="M9.5 9.5c.6-1 1.5-1.6 2.5-1.6"/>
-  </svg>
-</button>
-<div class="cad-flip-wrap" style="width:${visW}px">
-  <div class="cad-spine" aria-hidden="true"></div>
-  <div class="cad-flipbook" id="cadFlipbook"></div>
-</div>`;
-    } else {
-      const wrap = root.querySelector(".cad-flip-wrap");
-      if (wrap) wrap.style.width = visW + "px";
-    }
-
-    destroyBook();
-
-    const $book = $(root.querySelector(".cad-flipbook"));
-    $book.empty();
-    // turn.js: even = left, odd = right. Window: 2–3 prev, 4–5 current, 6–7 next.
-    // Page 1 filler so pairs align on even/odd.
-    $book.append(`<div class="hard cad-sheet own-size" style="width:${rightW}px;height:${bookH}px"></div>`);
-    if (prev) {
-      $book.append(pageSheet("left", prev, leftW, rightW, bookH));
-      $book.append(pageSheet("right", prev, leftW, rightW, bookH));
-    } else {
-      $book.append(`<div class="cad-sheet own-size cad-sheet-left cad-disabled" style="width:${leftW}px;height:${bookH}px"></div>`);
-      $book.append(`<div class="cad-sheet own-size cad-sheet-right cad-disabled" style="width:${rightW}px;height:${bookH}px"></div>`);
-    }
-    $book.append(pageSheet("left", iso, leftW, rightW, bookH));
-    $book.append(pageSheet("right", iso, leftW, rightW, bookH));
-    if (next) {
-      $book.append(pageSheet("left", next, leftW, rightW, bookH));
-      $book.append(pageSheet("right", next, leftW, rightW, bookH));
-    } else {
-      $book.append(`<div class="cad-sheet own-size cad-sheet-left cad-disabled" style="width:${leftW}px;height:${bookH}px"></div>`);
-      $book.append(`<div class="cad-sheet own-size cad-sheet-right cad-disabled" style="width:${rightW}px;height:${bookH}px"></div>`);
-    }
-
-    cadUi.ignoreTurned = true;
-    $book.turn({
-      width: turnW,
-      height: bookH,
-      autoCenter: false,
-      display: "double",
-      acceleration: true,
-      gradients: true,
-      elevation: 50,
-      duration: 600,
-      page: 4,
-      when: {
-        turned() { /* bound below too */ },
-      },
-    });
-    cadUi.book = $book;
-    bindTurnEvents($book);
-    // Ensure we sit on the current spread.
-    try { $book.turn("page", 4); } catch (e) { /* ignore */ }
-    setTimeout(() => { cadUi.ignoreTurned = false; }, 50);
+    const custom = String(cadUi.custom || "").trim();
+    const customOn = !!custom;
+    return `<div class="cad-pg-in l">
+      <div class="cad-head">
+        <div>
+          <h1>Study ledger</h1>
+          <div class="cad-date-row">
+            <span class="cad-date cad-hand">${esc(day.date)}</span>
+            ${day.today ? `<span class="cad-today-pill">Today</span>`
+              : day.tomorrow ? `<span class="cad-tomorrow-pill">Tomorrow</span>`
+              : `<button type="button" class="cad-today" data-cad-today>Today</button>`}
+          </div>
+        </div>
+        <div class="cad-head-right">
+          <button type="button" class="cad-tg" data-cad-tg aria-label="Night lamp" title="Night lamp">
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 18h6"/><path d="M10 21h4"/>
+              <path d="M12 3a6 6 0 0 0-4 10.5V15h8v-1.5A6 6 0 0 0 12 3z"/>
+              <path d="M9.5 9.5c.6-1 1.5-1.6 2.5-1.6"/>
+            </svg>
+          </button>
+          <div class="cad-stamp"><b>${day.stamp}</b><small>days to BCS</small></div>
+        </div>
+      </div>
+      <div class="cad-form">
+        <div class="cad-line">
+          <label class="cad-hand" for="cadTitle">Next I’ll study</label>
+          <input id="cadTitle" class="cad-title-input" type="text" placeholder="a chapter or topic..." autocomplete="off">
+        </div>
+        <div class="cad-opts">
+          <span class="cad-k cad-hand">subject</span>
+          ${subs.length
+            ? subs.map((s) => `<button type="button" class="cad-chip${s.id === cadUi.sub ? " on" : ""}" ${cStyle(s.id)} data-cad-s="${esc(s.id)}">${esc(s.name)}</button>`).join("")
+            : `<span class="cad-empty cad-hand">Add a subject in Exam first.</span>`}
+          <span class="cad-k cad-hand" style="margin-left:10px">for</span>
+          ${LENS.map(([m, n]) => `<button type="button" class="cad-chip dur${!customOn && m === cadUi.len ? " on" : ""}" style="--c:var(--cad-rule)" data-cad-l="${m}">${n}</button>`).join("")}
+          <label class="cad-for-custom${customOn ? " on" : ""}" title="Type any duration">
+            <input class="cad-custom-len" value="${esc(custom)}" placeholder="45" aria-label="Custom duration" inputmode="numeric" autocomplete="off"><i>m</i>
+          </label>
+          <button type="button" class="cad-go" data-cad-add>Write it down</button>
+        </div>
+      </div>
+      <div class="cad-day">
+        ${halfInner(day, "am")}
+        <div class="cad-fold"><i></i><span>the whole day, one line</span><i></i></div>
+        ${halfInner(day, "pm")}
+      </div>
+    </div>`;
   }
 
-  function goPrev() {
-    if (!cadUi.book || cadUi.turning) return;
-    if (viewIso() <= startIso()) return toast("That’s the first page");
-    cadUi.book.turn("previous");
+  function summaryInner(day) {
+    const n = nowM();
+    const undone = day.blocks.filter((b) => !b.done).sort((a, b) => a.at - b.at)[0];
+    const note = !day.blocks.length
+      ? `<span class="cad-k">a fresh page</span><h2>Nothing planned yet.</h2>
+         <span class="cad-hand cad-sub">Write the first topic on the left.</span>`
+      : undone
+      ? `<span class="cad-k">${day.today ? (undone.at <= n ? "doing now" : "up next, " + fmt(undone.at)) : "on this page"}</span>
+         <h2>${esc(undone.t)}</h2><span class="cad-hand cad-sub">${esc(cadName(undone.s))}, ${dur(undone.m)}</span><br>
+         <button type="button" data-cad-done="${undone.id}">Tick it off</button>`
+      : `<span class="cad-k">all clear</span><h2>Nothing left on the page.</h2>
+         <span class="cad-hand cad-sub">Write down a topic on the left.</span>`;
+    const addLabel = day.today ? "add to today:" : `add to ${day.short}:`;
+    return `<div class="cad-pg-in r">
+      <div class="cad-note">${note}</div>
+      <div class="cad-tally-head">
+        <h3>${day.today ? "Today’s tally" : day.short + " tally"}</h3>
+        <span class="cad-hand">${dur(day.studied)} down, ${dur(Math.max(0, GOAL - day.studied))} to reach ${dur(GOAL)}</span>
+      </div>
+      <div class="cad-tally" aria-label="Study time">${tallyInner(day.studied)}</div>
+      <div class="cad-sec">
+        <h3>To pencil in <span class="cad-hand">${day.queue.length ? "(" + day.queue.length + ")" : ""}</span></h3>
+        <ul class="cad-q">${day.queue.length
+          ? day.queue.map((q) => `<li>
+              <span class="cad-t"><span ${cStyle(q.s)}>${esc(q.t)}</span> <small>${dur(q.m)}</small></span>
+              <button type="button" class="cad-pen" data-cad-fit="${q.id}">pencil in</button>
+              <button type="button" class="cad-x" data-cad-qd="${q.id}" aria-label="Remove">✕</button>
+            </li>`).join("")
+          : `<li style="border-bottom:0"><span class="cad-hand" style="font-size:18px;color:var(--cad-mu)">Nothing waiting. Good.</span></li>`}
+        </ul>
+        <div class="cad-row" style="margin-top:9px"><button type="button" class="cad-sm" data-cad-all>Pencil in all</button></div>
+      </div>
+      <div class="cad-sec">
+        <h3>Studied from books?</h3>
+        <span class="cad-k" style="font-size:15px">${esc(addLabel)}</span>
+        <div class="cad-row" style="margin-top:5px">
+          <button type="button" class="cad-sm" data-cad-log="30">+30m</button>
+          <button type="button" class="cad-sm" data-cad-log="60">+1h</button>
+          <button type="button" class="cad-sm" data-cad-log="120">+2h</button>
+        </div>
+        <form class="cad-row cad-custom" data-cad-custom>
+          <input type="text" name="mins" placeholder="45, 1:30, 90m..." inputmode="text" autocomplete="off" aria-label="Custom minutes">
+          <button type="submit" class="cad-sm">Add</button>
+        </form>
+      </div>
+      <div class="cad-ruled"><span>margin notes…</span><div></div></div>
+    </div>`;
   }
 
-  function goNext() {
-    if (!cadUi.book || cadUi.turning) return;
-    if (viewIso() >= todayIso()) return toast("Already on today");
-    cadUi.book.turn("next");
-  }
-
-  function goToday() {
-    const iso = todayIso();
-    if (viewIso() === iso) return;
-    cadUi.date = iso;
-    rebuildFlipbook(true);
-  }
-
-  function renderCadence() {
+  /* ---------------- paint / shell ---------------- */
+  function paint(iso, opts) {
     const root = document.getElementById("view-cadence");
     if (!root) return;
     if (typeof ui !== "undefined" && ui.view && ui.view !== "cadence" && root.dataset.ready) return;
-    rebuildFlipbook(false);
+    const subs = cadSubjects();
+    if (!cadUi.sub || !subs.some((s) => s.id === cadUi.sub)) cadUi.sub = subs[0] ? subs[0].id : null;
+    const day = dayModel(iso);
+    root.dataset.ready = "1";
+    root.innerHTML = `
+<div class="cad-book" id="cadBook">
+  <section class="cad-pg l" id="cadPgL">
+    <div class="cad-layer" id="cadLOut">${ledgerInner(day)}</div>
+    <div class="cad-layer" id="cadLIn"></div>
+  </section>
+  <section class="cad-pg r" id="cadPgR">
+    <div id="cadPgRContent">${summaryInner(day)}</div>
+    <div class="cad-cast" id="cadCast"></div>
+  </section>
+  <div class="cad-persp">
+    <div class="cad-sheet" id="cadSheet">
+      <div class="cad-sheet-face" id="cadSheetFace"></div>
+      <div class="cad-sheet-shade" id="cadSheetShade"></div>
+      <div class="cad-sheet-curl" id="cadSheetCurl"></div>
+    </div>
+  </div>
+  <div class="cad-spine"></div>
+  <button type="button" class="cad-edge prev" data-cad-prev aria-label="Previous day" title="Previous day"${day.first ? " disabled" : ""}></button>
+  <button type="button" class="cad-edge next" data-cad-next aria-label="Next day" title="Next day"${day.last ? " disabled" : ""}></button>
+</div>`;
+    els = {
+      root,
+      book: root.querySelector("#cadBook"),
+      lOut: root.querySelector("#cadLOut"),
+      lIn: root.querySelector("#cadLIn"),
+      pgR: root.querySelector("#cadPgRContent"),
+      cast: root.querySelector("#cadCast"),
+      sheet: root.querySelector("#cadSheet"),
+      face: root.querySelector("#cadSheetFace"),
+      shade: root.querySelector("#cadSheetShade"),
+      curl: root.querySelector("#cadSheetCurl"),
+    };
+    els.sheet.style.display = "none";
+    const inp = root.querySelector(".cad-title-input");
+    if (inp) {
+      if (opts && typeof opts.draft === "string") inp.value = opts.draft;
+      inp.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          const btn = root.querySelector("[data-cad-add]");
+          if (btn) btn.click();
+        }
+      });
+    }
   }
 
+  /* ---------------- the curl ---------------- */
+  function geom() {
+    const W = els.book.offsetWidth;
+    const L = Math.round(W * 0.645);
+    return { L, S: W - L, H: els.book.offsetHeight };
+  }
+
+  function buildSheet(day) {
+    const { L, S, H } = geom();
+    els.sheet.style.left = L + "px";
+    els.sheet.style.width = S + "px";
+    els.sheet.style.height = H + "px";
+    els.sheet.style.display = "block";
+    els.sheet.style.opacity = "1";
+    els.face.innerHTML = summaryInner(day);
+  }
+
+  function setProgress(p, dir) {
+    const theta = dir > 0 ? -172 * p : -172 * (1 - p);
+    const lift = Math.sin(Math.PI * p);
+    els.sheet.style.transform = `rotateY(${theta.toFixed(2)}deg)`;
+    els.sheet.style.opacity = dir > 0
+      ? (1 - Math.max(0, (p - 0.42) / 0.3)).toFixed(3)
+      : (Math.max(0, (p - 0.5) / 0.22)).toFixed(3);
+    els.face.style.filter = `brightness(${(1 - 0.1 * lift).toFixed(3)})`;
+    els.curl.style.transform = `rotateY(${(-26 * lift).toFixed(2)}deg)`;
+    els.shade.style.opacity = (0.85 * lift).toFixed(3);
+
+    const k = Math.max(0, Math.min(1, (p - 0.45) / 0.4));
+    els.lOut.style.opacity = 1 - k;
+    els.lIn.style.opacity = k;
+    els.cast.style.opacity = (0.85 * lift).toFixed(3);
+  }
+
+  function beginFlip(dir) {
+    if (cadUi.anim || cadUi.peel || !els) return null;
+    const from = viewIso();
+    const target = shiftIso(from, dir);
+    if (target < startIso() || target > tomorrowIso()) return null;
+    const out = dayModel(from), inc = dayModel(target);
+    buildSheet(dir > 0 ? out : inc);
+    els.lOut.innerHTML = ledgerInner(out);
+    els.lIn.innerHTML = ledgerInner(inc);
+    els.lIn.style.opacity = "0";
+    els.pgR.innerHTML = dir > 0 ? summaryInner(inc) : summaryInner(out);
+    return { dir, target, out, inc };
+  }
+
+  function applyFlip(ctx, p) {
+    setProgress(p, ctx.dir);
+    const lift = Math.sin(Math.PI * p);
+    const blur = (1.6 * lift).toFixed(2);
+    els.pgR.style.filter = blur > 0.05
+      ? `blur(${blur}px) brightness(${(0.98 - 0.12 * lift).toFixed(2)})`
+      : "";
+    if (ctx.dir < 0 && p > 0.5) els.pgR.innerHTML = summaryInner(ctx.inc);
+  }
+
+  function animateTo(ctx, from, to, commit) {
+    const t0 = performance.now();
+    const durMs = Math.max(120, Math.abs(to - from) * 520);
+    cadUi.anim = setInterval(() => {
+      const t = Math.min(1, (performance.now() - t0) / durMs);
+      const p = from + (to - from) * (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+      applyFlip(ctx, p);
+      if (t < 1) return;
+      clearInterval(cadUi.anim);
+      cadUi.anim = null;
+      if (commit) cadUi.date = ctx.target;
+      paint(viewIso());
+    }, 16);
+  }
+
+  function runFlip(dir) {
+    if (cadUi.anim || cadUi.peel) return;
+    const ctx = beginFlip(dir);
+    if (!ctx) {
+      toast(dir > 0 ? "That’s the last page" : "That’s the first page");
+      return;
+    }
+    animateTo(ctx, 0, 1, true);
+  }
+
+  function goToday() {
+    if (cadUi.anim || cadUi.peel) return;
+    cadUi.date = todayIso();
+    paint(viewIso());
+  }
+
+  function titleDraft() {
+    const root = document.getElementById("view-cadence");
+    const inp = root && root.querySelector(".cad-title-input");
+    return inp ? inp.value : "";
+  }
+
+  /* ---------------- events ---------------- */
   document.addEventListener("click", (e) => {
     const root = document.getElementById("view-cadence");
     if (!root || !root.contains(e.target)) return;
     const b = e.target.closest("button");
     if (!b) return;
     const d = b.dataset;
-    const cad = ensureCad();
     const iso = viewIso();
+    const cad = ensureCad();
 
     if ("cadTg" in d) {
       root.dataset.cadTheme = root.dataset.cadTheme === "night" ? "" : "night";
       return;
     }
-    if ("cadPrev" in d) { goPrev(); return; }
+    if ("cadPrev" in d) { runFlip(-1); return; }
+    if ("cadNext" in d) { runFlip(1); return; }
     if ("cadToday" in d) { goToday(); return; }
-    if (d.cadS) { cadUi.sub = d.cadS; rebuildFlipbook(true); return; }
-    if (d.cadL) { cadUi.len = +d.cadL; rebuildFlipbook(true); return; }
-    if ("cadF" in d) { cadUi.flt = d.cadF || ""; rebuildFlipbook(true); return; }
+    if (cadUi.anim || cadUi.peel) return;
+
+    if (d.cadS) { cadUi.sub = d.cadS; paint(iso, { draft: titleDraft() }); return; }
+    if (d.cadL) { cadUi.len = +d.cadL; cadUi.custom = ""; paint(iso, { draft: titleDraft() }); return; }
 
     if (d.cadDone) {
       const x = dayBlocks(iso).find((x) => String(x.id) === String(d.cadDone));
@@ -541,19 +583,19 @@
       if (x.done) toast("Ticked. +" + dur(x.m));
       persist();
       if (typeof renderAll === "function") renderAll();
-      else rebuildFlipbook(true);
+      else paint(iso);
       return;
     }
     if (d.cadDel) {
       cad.blocks[iso] = dayBlocks(iso).filter((x) => String(x.id) !== String(d.cadDel));
       persist();
-      rebuildFlipbook(true);
+      paint(iso);
       return;
     }
     if (d.cadQd) {
       cad.queue = cad.queue.filter((x) => String(x.id) !== String(d.cadQd));
       persist();
-      rebuildFlipbook(true);
+      paint(iso);
       return;
     }
     if (d.cadFit) {
@@ -562,7 +604,7 @@
       const a = place(q, iso);
       toast(a === false ? "No free slot left on this page" : "Pencilled in at " + fmt(a));
       persist();
-      rebuildFlipbook(true);
+      paint(iso);
       return;
     }
     if (d.cadLog) {
@@ -571,7 +613,7 @@
       if (addTime(iso, sid, +d.cadLog)) {
         toast("Added " + dur(+d.cadLog) + " · " + cadName(sid));
         if (typeof renderAll === "function") renderAll();
-        else rebuildFlipbook(true);
+        else paint(iso);
       }
       return;
     }
@@ -583,22 +625,32 @@
       }
       toast(k ? k + " pencilled in" : "Nothing to place");
       persist();
-      rebuildFlipbook(true);
+      paint(iso);
       return;
     }
     if ("cadAdd" in d) {
-      const field = root.querySelector(".cad-flipbook .page.p4 .cad-title-input")
-        || Array.from(root.querySelectorAll(".cad-title-input")).find((el) => el.offsetParent !== null);
+      const field = root.querySelector(".cad-title-input");
       const v = field ? field.value.trim() : "";
       if (!v) { if (field) field.focus(); return toast("Write a topic first"); }
       if (!cadUi.sub) return toast("Pick a subject first");
-      cad.queue.push({ id: cad.uid++, t: v, s: cadUi.sub, m: cadUi.len });
-      if (field) field.value = "";
+      const m = customMins() || cadUi.len;
+      cad.queue.push({ id: cad.uid++, t: v, s: cadUi.sub, m });
+      cadUi.custom = "";
       toast("Written down");
       persist();
-      rebuildFlipbook(true);
+      paint(iso);
       return;
     }
+  });
+
+  document.addEventListener("input", (e) => {
+    const inp = e.target.closest(".cad-for-custom input");
+    if (!inp) return;
+    cadUi.custom = inp.value;
+    const box = inp.closest(".cad-for-custom");
+    box.classList.toggle("on", !!inp.value.trim());
+    const row = box.closest(".cad-opts");
+    if (row) row.querySelectorAll(".cad-chip.dur").forEach((c) => c.classList.remove("on"));
   });
 
   document.addEventListener("submit", (e) => {
@@ -617,7 +669,7 @@
         if (inp) inp.value = "";
         toast("Added " + dur(Math.round(sec / 60)) + " · " + cadName(sid));
         if (typeof renderAll === "function") renderAll();
-        else rebuildFlipbook(true);
+        else paint(iso);
       }
       return;
     }
@@ -626,38 +678,79 @@
     if (addTime(iso, sid, m)) {
       if (inp) inp.value = "";
       toast("Added " + dur(m));
-      rebuildFlipbook(true);
+      paint(iso);
+    }
+  });
+
+  // Swipe and corner-peel on the paper.
+  document.addEventListener("pointerdown", (e) => {
+    if (typeof ui !== "undefined" && ui.view !== "cadence") return;
+    if (cadUi.anim || cadUi.peel || !els) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (e.target.closest("input, textarea, select, button, label, a")) return;
+    if (!e.target.closest(".cad-book")) return;
+    const r = els.book.getBoundingClientRect();
+    const grab = Math.max(90, r.width * 0.13);
+    if (e.clientX > r.right - grab && e.clientY > r.bottom - grab) {
+      const ctx = beginFlip(1);
+      if (!ctx) return;
+      cadUi.peel = { ctx, p: 0, startX: e.clientX };
+      applyFlip(ctx, 0);
+      e.preventDefault();
+      return;
+    }
+    swipe = { x: e.clientX, y: e.clientY };
+  });
+
+  document.addEventListener("pointermove", (e) => {
+    if (!cadUi.peel) return;
+    cadUi.peel.p = Math.max(0, Math.min(1, (cadUi.peel.startX - e.clientX) / 240));
+    applyFlip(cadUi.peel.ctx, cadUi.peel.p);
+  });
+
+  document.addEventListener("pointerup", (e) => {
+    if (cadUi.peel) {
+      const ctx = cadUi.peel.ctx, p = cadUi.peel.p;
+      cadUi.peel = null;
+      if (p > 0.35) animateTo(ctx, p, 1, true);
+      else animateTo(ctx, p, 0, false);
+      return;
+    }
+    if (swipe) {
+      const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+      swipe = null;
+      if (Math.abs(dx) >= 70 && Math.abs(dx) > Math.abs(dy)) runFlip(dx < 0 ? 1 : -1);
     }
   });
 
   document.addEventListener("keydown", (e) => {
     if (typeof ui !== "undefined" && ui.view !== "cadence") return;
     const typing = /INPUT|TEXTAREA|SELECT/.test((document.activeElement && document.activeElement.tagName) || "");
-    if (typing) {
-      if (e.key === "Enter" && document.activeElement && document.activeElement.classList.contains("cad-title-input")) {
-        e.preventDefault();
-        const btn = document.querySelector("#view-cadence [data-cad-add]");
-        if (btn) btn.click();
-      }
-      return;
-    }
-    if (e.key === "ArrowLeft") { e.preventDefault(); goPrev(); }
-    if (e.key === "ArrowRight") { e.preventDefault(); goNext(); }
+    if (typing) return;
+    if (e.key === "ArrowLeft") { e.preventDefault(); runFlip(-1); }
+    if (e.key === "ArrowRight") { e.preventDefault(); runFlip(1); }
   });
 
+  let rz;
   window.addEventListener("resize", () => {
-    if (typeof ui !== "undefined" && ui.view === "cadence" && !cadUi.turning) {
-      clearTimeout(renderCadence._rz);
-      renderCadence._rz = setTimeout(() => rebuildFlipbook(true), 180);
+    if (typeof ui !== "undefined" && ui.view === "cadence" && !cadUi.anim && !cadUi.peel) {
+      clearTimeout(rz);
+      rz = setTimeout(() => paint(viewIso(), { draft: titleDraft() }), 180);
     }
   });
 
   setInterval(() => {
-    if (typeof ui !== "undefined" && ui.view === "cadence" && isToday(viewIso()) && !cadUi.turning) {
-      const root = document.getElementById("view-cadence");
-      if (root && root.dataset.ready) rebuildFlipbook(true);
+    if (typeof ui !== "undefined" && ui.view === "cadence" && !cadUi.anim && !cadUi.peel && isToday(viewIso())) {
+      paint(viewIso(), { draft: titleDraft() });
     }
   }, 60000);
+
+  function renderCadence() {
+    const root = document.getElementById("view-cadence");
+    if (!root) return;
+    if (typeof ui !== "undefined" && ui.view && ui.view !== "cadence" && root.dataset.ready) return;
+    paint(viewIso(), { draft: titleDraft() });
+  }
 
   global.renderCadence = renderCadence;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -1149,7 +1149,16 @@ textarea.notes { width: 100%; min-height: 168px; margin-top: 10px; border: 0; ou
   .mast-actions { flex-wrap: wrap; justify-content: flex-end; }
 }
 
-/* ========== Cadence (section 08) � scoped; does not change other tabs ========== */
+/* ========== Cadence (section 08) — 24-hour spread with a hand-built page curl ========== */
+
+/* Cadence owns the viewport while it is open: masthead steps aside, tabs stay. */
+body.cad-open { height: 100dvh; overflow: hidden; }
+body.cad-open #appRoot { height: 100dvh; display: flex; flex-direction: column; }
+body.cad-open .mast { display: none; }
+body.cad-open .tabs { flex: none; }
+body.cad-open main.wrap { flex: 1; min-height: 0; display: flex; width: 100%; max-width: none; padding: 0; }
+body.cad-open #view-cadence { display: flex; }
+
 #view-cadence {
   --cad-desk: #23272d;
   --cad-paper: #eef0ed;
@@ -1160,20 +1169,14 @@ textarea.notes { width: 100%; min-height: 168px; margin-top: 10px; border: 0; ou
   --cad-note: #fff0a3;
   --cad-ha: .62;
   --h0: #ffb35c; --h1: #8fc7ff; --h2: #a6e08a; --h3: #ffe066; --h4: #7fe0d0; --h5: #d9a6ff;
-  font: 16px/1.4 Karla, system-ui, sans-serif;
+  font: 15px/1.4 Karla, system-ui, sans-serif;
   color: var(--cad-ink);
   background: var(--cad-desk);
-  /* Full-bleed inside .wrap so the book fits the screen width. */
-  width: 100vw;
-  max-width: 100vw;
-  margin-left: calc(50% - 50vw);
-  margin-right: calc(50% - 50vw);
-  margin-bottom: 24px;
-  padding: 16px 16px 28px;
-  box-sizing: border-box;
-  border-radius: 0;
+  flex: 1; min-height: 0;
+  width: 100%; max-width: none; margin: 0;
+  padding: 10px;
   position: relative;
-  min-height: 70vh;
+  box-sizing: border-box;
 }
 #view-cadence[data-cad-theme="night"] {
   --cad-desk: #0f1215;
@@ -1186,190 +1189,327 @@ textarea.notes { width: 100%; min-height: 168px; margin-top: 10px; border: 0; ou
   --cad-ha: .4;
 }
 #view-cadence .cad-hand { font-family: Caveat, cursive; font-weight: 500; }
-#view-cadence .cad-tg {
-  position: absolute; top: 10px; right: 10px; z-index: 5;
-  color: #cfd6dc; border: 1px solid #ffffff44; border-radius: 999px;
-  width: 40px; height: 40px; display: grid; place-items: center; padding: 0;
-  background: color-mix(in srgb, var(--cad-desk) 55%, #000);
-}
-#view-cadence .cad-tg:hover { color: #fff; border-color: #ffffff88; }
-#view-cadence .cad-tg svg { display: block; }
-#view-cadence[data-cad-theme="night"] .cad-tg { color: #ffe08a; border-color: #ffe08a66; }
+#view-cadence .cad-k { font-family: Caveat, cursive; font-size: 17px; color: var(--cad-mu); }
+#view-cadence h1 { font: 400 30px/1.1 "Young Serif", Georgia, serif; }
+#view-cadence h2 { font: 400 18px/1.25 "Young Serif", Georgia, serif; }
+#view-cadence h3 { font: 400 17px/1.2 "Young Serif", Georgia, serif; color: var(--cad-ink); }
 
-/* Hide brand title while Cadence is open — tabs + actions stay. */
-#appRoot.cadence-view .mast .title { display: none; }
-#appRoot.cadence-view .mast-title { padding-top: 10px; padding-bottom: 10px; justify-content: flex-end; }
-
-#view-cadence .cad-flip-wrap {
-  position: relative;
-  margin: 0 auto;
-  overflow: hidden;
+/* ---------- the book ---------- */
+#view-cadence .cad-book {
+  flex: 1; min-height: 0;
+  display: grid; grid-template-columns: minmax(0, 1.82fr) minmax(0, 1fr);
   border-radius: 6px 14px 14px 6px;
-  box-shadow: 0 30px 60px #0008;
+  box-shadow: 0 26px 54px #0008;
+  position: relative; overflow: hidden;
 }
+#view-cadence .cad-pg {
+  position: relative; min-height: 0; overflow: hidden;
+  background: var(--cad-paper);
+}
+#view-cadence .cad-pg.l { border-radius: 6px 0 0 6px; box-shadow: inset -18px 0 26px -24px #0008; }
+#view-cadence .cad-pg.r { border-radius: 0 14px 14px 0; box-shadow: inset 18px 0 26px -24px #0008; }
+#view-cadence .cad-layer { position: absolute; inset: 0; }
+#view-cadence .cad-pg-in {
+  height: 100%; display: flex; flex-direction: column;
+  overflow: hidden; min-height: 0;
+}
+#view-cadence .cad-pg-in.l { padding: 20px 26px 18px; }
+#view-cadence .cad-pg-in.r { padding: 20px 24px 18px; }
 #view-cadence .cad-spine {
   position: absolute; left: 64.5%; top: 0; bottom: 0; width: 28px;
   transform: translateX(-50%);
-  background: linear-gradient(90deg, transparent, #0003 45%, #0000001c 50%, transparent);
-  pointer-events: none; z-index: 5;
+  background: linear-gradient(90deg, transparent, #0002 45%, #00000014 50%, transparent);
+  pointer-events: none; z-index: 4;
 }
-#view-cadence .cad-flipbook {
-  margin: 0;
+#view-cadence .cad-cast {
+  position: absolute; top: 0; bottom: 0; right: 0; width: 100%;
+  background: linear-gradient(90deg, rgba(0,0,0,.10), rgba(0,0,0,.30));
+  opacity: 0; pointer-events: none; z-index: 3;
+}
+
+/* ---------- the turning sheet ---------- */
+#view-cadence .cad-persp {
+  position: absolute; inset: 0;
+  perspective: 1900px; perspective-origin: 62% 50%;
+  z-index: 6; pointer-events: none;
 }
 #view-cadence .cad-sheet {
+  position: absolute; top: 0; height: 100%;
+  transform-origin: left center;
+  backface-visibility: hidden;
+}
+#view-cadence .cad-sheet-face {
+  position: absolute; inset: 0; overflow: hidden;
   background: var(--cad-paper);
-  color: var(--cad-ink);
-  overflow: hidden;
+  border-radius: 0 14px 14px 0;
 }
-#view-cadence .cad-sheet-left { border-radius: 6px 0 0 6px; }
-#view-cadence .cad-sheet-right { border-radius: 0 14px 14px 0; }
-#view-cadence .cad-sheet.hard { background: var(--cad-desk); }
-#view-cadence .cad-sheet.cad-disabled { background: color-mix(in srgb, var(--cad-paper) 85%, #000); }
-#view-cadence .cad-page-inner {
-  height: 100%;
-  padding: 26px 28px 34px;
-  box-sizing: border-box;
-  overflow: auto;
-  position: relative;
+#view-cadence .cad-sheet-shade {
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, rgba(0,0,0,.10), rgba(255,255,255,.16) 35%, rgba(0,0,0,.06));
 }
-#view-cadence .cad-edge-prev {
-  position: absolute; left: 0; top: 0; bottom: 0; width: 28px; z-index: 4;
-  border: 0; background: transparent; cursor: w-resize; border-radius: 6px 0 0 6px;
+#view-cadence .cad-sheet-curl {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 40px; overflow: hidden;
+  border-radius: 0 18px 18px 0 / 0 6% 6% 0;
+  background: linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,.16));
+  transform-origin: left center;
 }
-#view-cadence .cad-edge-prev:hover {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--cad-mar) 22%, transparent), transparent);
+#view-cadence .cad-sheet-curl::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, rgba(255,255,255,.5), rgba(255,255,255,0) 45%, rgba(0,0,0,.10));
 }
-#view-cadence .cad-edge-prev:disabled { cursor: default; opacity: 0; pointer-events: none; }
-#view-cadence .cad-page-inner h1 { font: 400 30px/1.1 "Young Serif", Georgia, serif; color: var(--cad-ink); }
-#view-cadence .cad-page-inner h2 { font: 400 21px/1.25 "Young Serif", Georgia, serif; margin: 0 0 4px; color: inherit; }
-#view-cadence .cad-page-inner h3 { font: 400 20px "Young Serif", Georgia, serif; margin-bottom: 6px; color: var(--cad-ink); }
-#view-cadence .cad-date { color: var(--cad-mu); margin-top: 2px; font-size: 24px; }
-#view-cadence .cad-date-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 2px; }
-#view-cadence .cad-today {
-  border: 1.5px solid var(--cad-mar); color: var(--cad-mar); border-radius: 4px;
-  padding: 2px 10px; font: 700 13px Karla, sans-serif;
+#view-cadence[data-cad-theme="night"] .cad-sheet-curl {
+  background: linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,.4));
 }
-#view-cadence .cad-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; margin-bottom: 16px; }
-#view-cadence .cad-write { margin-bottom: 14px; }
-#view-cadence .cad-line { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; border-bottom: 2px solid var(--cad-ink); }
-#view-cadence .cad-line label { font-size: 24px; color: var(--cad-mu); }
+#view-cadence[data-cad-theme="night"] .cad-sheet-curl::after {
+  background: linear-gradient(90deg, rgba(255,255,255,.10), rgba(255,255,255,0) 45%, rgba(0,0,0,.25));
+}
+#view-cadence[data-cad-theme="night"] .cad-sheet-shade {
+  background: linear-gradient(90deg, rgba(0,0,0,.25), rgba(255,255,255,.05) 35%, rgba(0,0,0,.18));
+}
+
+/* ---------- page 1 ---------- */
+#view-cadence .cad-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex: none; }
+#view-cadence .cad-date-row { display: flex; align-items: center; gap: 8px; margin-top: 2px; flex-wrap: wrap; }
+#view-cadence .cad-date { font: 500 21px/1 Caveat, cursive; color: var(--cad-mu); }
+#view-cadence .cad-today { border: 1.5px solid var(--cad-mar); color: var(--cad-mar); border-radius: 4px; padding: 1px 8px; font: 700 11px Karla, sans-serif; }
+#view-cadence .cad-today-pill { border: 1.5px solid var(--cad-mar); color: var(--cad-mar); border-radius: 4px; padding: 1px 8px; font: 700 11px Karla, sans-serif; opacity: .75; }
+#view-cadence .cad-tomorrow-pill { border: 1.5px solid var(--cad-mu); color: var(--cad-mu); border-radius: 4px; padding: 1px 8px; font: 700 11px Karla, sans-serif; opacity: .7; }
+#view-cadence .cad-head-right { display: flex; align-items: flex-start; gap: 10px; flex: none; }
+#view-cadence .cad-tg {
+  width: 27px; height: 27px; border: 1px solid var(--cad-rule); border-radius: 999px;
+  color: var(--cad-mu); display: grid; place-items: center; padding: 0; background: transparent;
+}
+#view-cadence .cad-tg:hover { border-color: var(--cad-ink); color: var(--cad-ink); }
+#view-cadence .cad-tg svg { display: block; }
+#view-cadence[data-cad-theme="night"] .cad-tg { color: #ffe08a; border-color: #ffe08a66; }
+#view-cadence .cad-stamp {
+  flex: none; border: 2.5px double var(--cad-mar); color: var(--cad-mar); border-radius: 5px;
+  padding: 2px 12px 3px; transform: rotate(-4deg); text-align: center;
+}
+#view-cadence .cad-stamp b { display: block; font: 400 27px/1 "Young Serif", serif; }
+#view-cadence .cad-stamp small { font-size: 9.5px; font-weight: 700; }
+
+#view-cadence .cad-form { flex: none; margin-top: 8px; }
+#view-cadence .cad-line { display: flex; gap: 9px; align-items: baseline; border-bottom: 2px solid var(--cad-ink); }
+#view-cadence .cad-line label { font: 500 21px/1 Caveat, cursive; color: var(--cad-mu); white-space: nowrap; }
 #view-cadence .cad-line input {
-  flex: 1; min-width: 160px; background: none; border: 0; font-size: 26px; padding: 2px 0; outline: 0;
-  color: var(--cad-ink); font-family: inherit;
+  flex: 1; min-width: 80px; border: 0; background: none; outline: 0; padding: 1px 0 3px;
+  font: 500 22px/1.35 Karla, sans-serif; color: var(--cad-ink);
 }
-#view-cadence .cad-line input::placeholder { color: #8a96ab88; }
-#view-cadence .cad-opts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
-#view-cadence .cad-opts .cad-k, #view-cadence .cad-k { font-size: 21px; color: var(--cad-mu); margin-right: 2px; }
-#view-cadence .cad-hl {
-  padding: 2px 9px; border-radius: 3px; font-size: 14px; color: var(--cad-ink);
-  border: 1.5px solid transparent;
-  background: color-mix(in srgb, var(--c) calc(var(--cad-ha) * 35%), transparent);
+#view-cadence .cad-line input::placeholder { color: #8a96ab99; }
+#view-cadence .cad-opts { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; margin-top: 7px; }
+#view-cadence .cad-opts .cad-k { font-size: 18px; margin-right: 2px; }
+#view-cadence .cad-chip {
+  padding: 1.5px 9px; border-radius: 3px; font-size: 12px; font-weight: 500;
+  border: 1.5px solid transparent; white-space: nowrap;
+  background: color-mix(in srgb, var(--c) calc(var(--cad-ha) * 32%), transparent);
+  color: var(--cad-ink);
 }
-#view-cadence .cad-hl.on {
-  background: color-mix(in srgb, var(--c) calc(var(--cad-ha) * 100%), transparent);
+#view-cadence .cad-chip.on {
+  background: color-mix(in srgb, var(--c) calc(var(--cad-ha) * 95%), transparent);
   border-color: var(--cad-ink); font-weight: 700;
 }
-#view-cadence .cad-hl:hover { background: color-mix(in srgb, var(--c) calc(var(--cad-ha) * 70%), transparent); }
-#view-cadence .cad-go {
-  margin-left: auto; background: var(--cad-ink); color: var(--cad-paper);
-  padding: 7px 14px; border-radius: 4px; font-weight: 700;
+#view-cadence .cad-for-custom {
+  display: inline-flex; align-items: center; gap: 2px; padding: 0 6px; height: 21px;
+  border: 1.5px dashed var(--cad-rule); border-radius: 3px; background: transparent;
 }
+#view-cadence .cad-for-custom input {
+  width: 42px; border: 0; background: none; outline: 0; text-align: right;
+  font: 500 11.5px Karla, sans-serif; color: var(--cad-ink); padding: 0;
+}
+#view-cadence .cad-for-custom input::placeholder { color: var(--cad-mu); opacity: .8; }
+#view-cadence .cad-for-custom i { font: 500 9.5px "DM Mono", monospace; font-style: normal; color: var(--cad-mu); }
+#view-cadence .cad-for-custom:focus-within { border-color: var(--cad-ink); border-style: solid; }
+#view-cadence .cad-for-custom.on { border-style: solid; border-color: var(--cad-ink); background: color-mix(in srgb, var(--cad-ink) 7%, transparent); }
+#view-cadence .cad-go { margin-left: auto; background: var(--cad-ink); color: var(--cad-paper); padding: 5px 13px; border-radius: 4px; font-weight: 700; font-size: 12.5px; }
 #view-cadence .cad-go:active { transform: translateY(1px); }
-#view-cadence .cad-tl { position: relative; margin-top: 10px; min-height: calc(18 * 56px); }
-#view-cadence .cad-hr { height: 56px; border-top: 1px solid var(--cad-rule); position: relative; }
-#view-cadence .cad-hr span {
-  position: absolute; left: 0; top: 3px; width: 52px; text-align: right;
-  font-size: 13px; color: var(--cad-mu); font-variant-numeric: tabular-nums;
+#view-cadence .cad-empty { font: 500 18px/1.3 Caveat, cursive; color: var(--cad-mu); }
+
+/* ---------- the 24h field ---------- */
+#view-cadence .cad-day {
+  flex: 1; min-height: 0; display: grid;
+  grid-template-columns: minmax(0, 1fr) 30px minmax(0, 1fr);
+  margin-top: 9px;
 }
-#view-cadence .cad-tl::before {
-  content: ""; position: absolute; left: 62px; top: 0; bottom: 0; width: 2px;
-  background: var(--cad-mar); opacity: .7;
+#view-cadence .cad-half { display: flex; flex-direction: column; min-height: 0; }
+#view-cadence .cad-half-head {
+  display: flex; align-items: baseline; gap: 8px; padding-bottom: 4px;
+  border-bottom: 1.5px solid var(--cad-ink); flex: none;
 }
-#view-cadence .cad-e {
-  position: absolute; left: 76px; right: 2px; display: flex; gap: 10px; align-items: flex-start; padding-top: 4px;
+#view-cadence .cad-tag { font: 500 11px "DM Mono", monospace; letter-spacing: .16em; color: var(--cad-mar); }
+#view-cadence .cad-range { font: 500 15px/1 Caveat, cursive; color: var(--cad-mu); }
+#view-cadence .cad-sum { margin-left: auto; font: 500 14px/1 Caveat, cursive; color: var(--cad-mu); }
+#view-cadence .cad-rows {
+  flex: 1; min-height: 0; display: grid;
+  grid-template-columns: 44px minmax(0, 1fr); padding-top: 5px;
 }
-#view-cadence .cad-e .cad-t { font-size: 17px; line-height: 1.5; font-weight: 500; }
-#view-cadence .cad-e .cad-t span {
-  background: linear-gradient(transparent 52%, color-mix(in srgb, var(--c) calc(var(--cad-ha) * 100%), transparent) 52%);
-  padding: 0 3px;
+#view-cadence .cad-labels { position: relative; }
+#view-cadence .cad-lbl {
+  position: absolute; right: 8px; transform: translateY(-50%);
+  font: 500 10px/1 "DM Mono", monospace; color: var(--cad-mu);
 }
-#view-cadence .cad-e small {
-  display: block; font-family: Caveat, cursive; font-size: 19px; color: var(--cad-mu); line-height: 1;
+#view-cadence .cad-track {
+  position: relative; border-left: 2px solid var(--cad-mar); margin-left: 2px;
+  background-image: linear-gradient(to bottom, var(--cad-rule) 1px, transparent 1px);
+  background-size: 100% 8.333333%;
 }
-#view-cadence .cad-e.done .cad-t span { text-decoration: line-through; text-decoration-thickness: 2px; opacity: .6; }
+#view-cadence .cad-blk {
+  position: absolute; left: 5px; right: 4px;
+  display: flex; align-items: flex-start; gap: 6px;
+  padding: 2px 6px; border-left: 3px solid var(--c); border-radius: 3px;
+  background: color-mix(in srgb, var(--c) 13%, transparent);
+  min-height: 24px; overflow: hidden;
+}
+#view-cadence .cad-blk.done { opacity: .6; }
 #view-cadence .cad-box {
-  width: 22px; height: 22px; border: 2px solid var(--cad-ink); border-radius: 3px; flex: none;
-  margin-top: 5px; display: grid; place-items: center; font: 700 26px/1 Caveat, cursive; color: var(--cad-mar);
+  width: 14px; height: 14px; border: 1.5px solid var(--cad-ink); border-radius: 2px;
+  margin-top: 2px; display: grid; place-items: center; flex: none;
+  font: 700 15px/1 Caveat, cursive; color: var(--cad-mar); background: transparent;
 }
-#view-cadence .cad-x { margin-left: auto; color: var(--cad-mu); font-size: 15px; opacity: .5; padding: 2px 6px; }
-#view-cadence .cad-x:hover { opacity: 1; }
-#view-cadence .cad-now { position: absolute; left: 46px; right: 0; border-top: 2px solid var(--cad-mar); z-index: 3; }
-#view-cadence .cad-now b {
-  position: absolute; right: 0; top: -22px; font: 500 19px Caveat, cursive; color: var(--cad-mar);
+#view-cadence .cad-blk-t { min-width: 0; flex: 1; }
+#view-cadence .cad-blk-t > span {
+  display: inline-block; max-width: 100%; vertical-align: top;
+  font: 500 12.5px/1.3 Karla, sans-serif;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: linear-gradient(transparent 55%, color-mix(in srgb, var(--c) calc(var(--cad-ha) * 90%), transparent) 55%);
+  padding: 0 2px;
 }
-#view-cadence .cad-stamp {
-  border: 3px double var(--cad-mar); color: var(--cad-mar); border-radius: 6px;
-  padding: 4px 14px 6px; transform: rotate(-4deg); text-align: center; flex: none;
+#view-cadence .cad-blk.done .cad-blk-t > span { text-decoration: line-through; text-decoration-thickness: 1.5px; }
+#view-cadence .cad-blk-t small { display: block; font: 500 14px/1 Caveat, cursive; color: var(--cad-mu); white-space: nowrap; }
+#view-cadence .cad-blk .cad-x { font-size: 11px; padding: 0 2px; flex: none; }
+#view-cadence .cad-now { position: absolute; left: 0; right: 0; border-top: 2px solid var(--cad-mar); z-index: 3; }
+#view-cadence .cad-now b { position: absolute; right: 2px; top: -16px; font: 500 15px/1 Caveat, cursive; color: var(--cad-mar); }
+#view-cadence .cad-fold { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+#view-cadence .cad-fold i { flex: 1; width: 1px; background: linear-gradient(transparent, var(--cad-rule) 20%, var(--cad-rule) 80%, transparent); }
+#view-cadence .cad-fold span {
+  font: 500 13px/1 Caveat, cursive; color: var(--cad-mu);
+  writing-mode: vertical-rl; transform: rotate(180deg); letter-spacing: .06em; opacity: .7;
 }
-#view-cadence .cad-stamp .n { font: 400 36px/1 "Young Serif", serif; display: block; }
-#view-cadence .cad-stamp small { font-size: 13px; font-weight: 700; }
+
+/* ---------- page 2 ---------- */
 #view-cadence .cad-note {
-  background: var(--cad-note); color: #2a2a1c; padding: 16px 18px;
-  transform: rotate(1.2deg); box-shadow: 0 6px 12px #0003; margin: 0 0 22px; position: relative;
+  flex: none; background: var(--cad-note); color: #2a2a1c;
+  padding: 13px 16px 15px; transform: rotate(1deg);
+  box-shadow: 0 5px 12px #0002; margin: 0 0 18px; position: relative;
 }
 #view-cadence .cad-note::before {
-  content: ""; position: absolute; top: -10px; left: 50%; width: 70px; height: 20px;
+  content: ""; position: absolute; top: -9px; left: 50%; width: 62px; height: 17px;
   background: #ffffff88; transform: translateX(-50%) rotate(-3deg);
 }
-#view-cadence .cad-note .cad-k { font: 500 22px Caveat, cursive; opacity: .7; }
+#view-cadence .cad-note .cad-k { font-size: 16px; opacity: .7; }
+#view-cadence .cad-note h2 { font-size: 19px; margin: 1px 0 2px; color: #2a2a1c; }
+#view-cadence .cad-note .cad-sub { font: 500 16px/1.1 Caveat, cursive; }
 #view-cadence .cad-note button {
-  margin-top: 10px; background: #2a2a1c; color: var(--cad-note); padding: 6px 14px; border-radius: 4px; font-weight: 700;
+  margin-top: 8px; background: #2a2a1c; color: var(--cad-note);
+  padding: 4px 11px; border-radius: 3px; font-weight: 700; font-size: 11.5px;
 }
-#view-cadence .cad-tally { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 6px 0 4px; min-height: 46px; }
-#view-cadence .cad-grp { display: flex; gap: 5px; position: relative; height: 42px; align-items: stretch; }
-#view-cadence .cad-grp i { width: 3px; border-radius: 2px; background: var(--cad-ink); }
-#view-cadence .cad-grp i.off { opacity: .15; }
+#view-cadence .cad-tally-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+#view-cadence .cad-tally-head h3 { font-size: 19px; }
+#view-cadence .cad-tally-head .cad-hand { font-size: 17px; color: var(--cad-mu); }
+#view-cadence .cad-tally { display: flex; flex-wrap: wrap; gap: 7px 14px; align-items: flex-start; margin: 7px 0 4px; min-height: 34px; }
+#view-cadence .cad-grp { display: flex; gap: 4px; position: relative; height: 28px; align-items: stretch; }
+#view-cadence .cad-grp i { width: 2.5px; border-radius: 2px; background: var(--cad-ink); }
+#view-cadence .cad-grp i.off { opacity: .14; }
 #view-cadence .cad-grp u {
-  position: absolute; left: -3px; right: -3px; top: 50%; height: 3px; border-radius: 2px;
+  position: absolute; left: -3px; right: -3px; top: 50%; height: 2.5px; border-radius: 2px;
   background: var(--cad-ink); transform: rotate(-24deg);
 }
-#view-cadence .cad-grp u.off { opacity: .15; }
+#view-cadence .cad-grp u.off { opacity: .14; }
+#view-cadence .cad-sec { margin-top: 22px; }
+#view-cadence .cad-sec h3 { display: flex; align-items: baseline; gap: 6px; margin-bottom: 5px; }
+#view-cadence .cad-sec h3 .cad-hand { font-size: 15px; color: var(--cad-mu); }
 #view-cadence .cad-q { list-style: none; padding: 0; margin: 0; }
 #view-cadence .cad-q li {
-  border-bottom: 1px solid var(--cad-rule); padding: 9px 0; display: flex; gap: 10px; align-items: baseline;
+  display: flex; gap: 7px; align-items: baseline;
+  border-bottom: 1px solid var(--cad-rule); padding: 8px 0; font-size: 13px;
 }
-#view-cadence .cad-q li .cad-t { flex: 1; font-weight: 500; }
-#view-cadence .cad-q li .cad-t span {
-  background: linear-gradient(transparent 52%, color-mix(in srgb, var(--c) calc(var(--cad-ha) * 100%), transparent) 52%);
-  padding: 0 3px;
+#view-cadence .cad-q .cad-t { flex: 1; min-width: 0; }
+#view-cadence .cad-q .cad-t span {
+  background: linear-gradient(transparent 55%, color-mix(in srgb, var(--c) calc(var(--cad-ha) * 90%), transparent) 55%);
+  padding: 0 2px;
 }
-#view-cadence .cad-q small { color: var(--cad-mu); font-size: 13px; }
-#view-cadence .cad-pen { font: 500 21px Caveat, cursive; color: var(--cad-mar); padding: 0 4px; white-space: nowrap; }
+#view-cadence .cad-q small { font-size: 11.5px; color: var(--cad-mu); white-space: nowrap; }
+#view-cadence .cad-pen { font: 500 17px/1 Caveat, cursive; color: var(--cad-mar); white-space: nowrap; padding: 0 2px; background: transparent; }
 #view-cadence .cad-pen:hover { text-decoration: underline; }
-#view-cadence .cad-sec { margin-top: 24px; }
-#view-cadence .cad-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+#view-cadence .cad-x { color: var(--cad-mu); opacity: .4; font-size: 11px; padding: 0 3px; background: transparent; }
+#view-cadence .cad-x:hover { opacity: 1; }
+#view-cadence .cad-row { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
 #view-cadence .cad-sm {
-  border: 1.5px solid var(--cad-ink); border-radius: 4px; padding: 3px 11px;
-  font-weight: 700; font-size: 14px; color: var(--cad-ink);
+  border: 1.5px solid var(--cad-ink); border-radius: 3px; padding: 2.5px 9px;
+  font-weight: 700; font-size: 11.5px; color: var(--cad-ink); background: transparent;
 }
 #view-cadence .cad-sm:hover { background: var(--cad-ink); color: var(--cad-paper); }
+#view-cadence .cad-custom { margin-top: 8px; }
 #view-cadence .cad-custom input {
-  flex: 1; min-width: 120px; border: 1.5px solid var(--cad-rule); border-radius: 4px;
-  background: transparent; color: var(--cad-ink); padding: 4px 10px; font: 500 14px Karla, sans-serif;
+  flex: 1; min-width: 70px; border: 1.5px solid var(--cad-rule); border-radius: 3px;
+  background: transparent; color: var(--cad-ink); padding: 4px 8px; font: 500 12px Karla, sans-serif;
 }
 #view-cadence .cad-custom input.bad { border-color: var(--cad-mar); }
-#view-cadence .cad-empty { font: 500 22px Caveat, cursive; color: var(--cad-mu); padding: 10px 0; }
+#view-cadence .cad-custom input::placeholder { color: var(--cad-mu); opacity: .7; }
+#view-cadence .cad-ruled {
+  flex: 1; min-height: 30px; margin-top: 18px;
+  border-top: 1px solid var(--cad-rule); position: relative; overflow: hidden;
+}
+#view-cadence .cad-ruled > span {
+  position: absolute; top: 6px; left: 0;
+  font: 500 16px/1 Caveat, cursive; color: var(--cad-mu); opacity: .75;
+}
+#view-cadence .cad-ruled > div {
+  position: absolute; inset: 27px 0 0; opacity: .5;
+  background-image: repeating-linear-gradient(var(--cad-paper) 0 26px, var(--cad-rule) 26px 27px);
+}
+
+/* ---------- invisible page-edge turn zones ---------- */
+#view-cadence .cad-edge {
+  position: absolute; top: 0; bottom: 0; width: 36px; z-index: 8;
+  background: transparent; border: 0; padding: 0;
+}
+#view-cadence .cad-edge.prev { left: 0; cursor: w-resize; }
+#view-cadence .cad-edge.next { right: 0; cursor: e-resize; }
+#view-cadence .cad-edge.next:hover { background: linear-gradient(270deg, transparent, #00000010); }
+#view-cadence .cad-edge.prev:hover { background: linear-gradient(90deg, transparent, #00000010); }
+#view-cadence .cad-edge:disabled { opacity: 0; pointer-events: none; }
+
 #view-cadence .cad-toast {
-  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%) rotate(-1deg);
+  position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%) rotate(-1deg);
   background: var(--cad-note); color: #2a2a1c; padding: 8px 16px; font-weight: 700;
-  box-shadow: 0 6px 14px #0006; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 6;
+  box-shadow: 0 6px 14px #0006; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 12;
 }
 #view-cadence .cad-toast.show { opacity: 1; }
-@media (max-width: 860px) {
-  #view-cadence .cad-spine { display: none; }
-  #view-cadence .cad-edge-prev { width: 22px; }
-  #view-cadence .cad-page-inner { padding: 20px 16px 26px; }
+
+/* ---------- short / narrow screens ---------- */
+@media (max-height: 800px) {
+  #view-cadence .cad-pg-in.l, #view-cadence .cad-pg-in.r { padding: 16px 20px 14px; }
+  #view-cadence h1 { font-size: 25px; }
+  #view-cadence .cad-date { font-size: 18px; }
+  #view-cadence .cad-stamp b { font-size: 22px; }
+  #view-cadence .cad-line label { font-size: 18px; }
+  #view-cadence .cad-line input { font-size: 19px; }
+  #view-cadence .cad-opts { margin-top: 5px; }
+  #view-cadence .cad-opts .cad-k { font-size: 16px; }
+  #view-cadence .cad-chip { font-size: 11px; padding: 1px 7px; }
+  #view-cadence .cad-go { padding: 4px 10px; font-size: 11.5px; }
+  #view-cadence .cad-day { margin-top: 7px; }
+  #view-cadence .cad-blk-t > span { font-size: 11.5px; }
+  #view-cadence .cad-blk-t small { display: none; }
+  #view-cadence .cad-blk { align-items: center; }
+  #view-cadence .cad-blk .cad-box { margin-top: 0; }
+  #view-cadence .cad-lbl { font-size: 9px; }
+  #view-cadence .cad-note { padding: 10px 13px 11px; margin-bottom: 13px; }
+  #view-cadence .cad-note h2 { font-size: 17px; }
+  #view-cadence .cad-sec { margin-top: 16px; }
+  #view-cadence .cad-q li { padding: 6px 0; }
+  #view-cadence .cad-ruled { margin-top: 12px; }
+}
+@media (max-width: 1200px) {
+  #view-cadence .cad-range { display: none; }
+}
+@media (max-width: 1000px) {
+  #view-cadence .cad-rows { grid-template-columns: 38px minmax(0, 1fr); }
+  #view-cadence .cad-chip { font-size: 10.5px; }
+  #view-cadence .cad-blk-t small { display: none; }
+  #view-cadence .cad-for-custom input { width: 30px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #view-cadence .cad-flipbook * { transition: none !important; }
+  #view-cadence .cad-sheet { transition: none !important; }
 }
