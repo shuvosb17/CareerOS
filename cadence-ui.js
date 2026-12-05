@@ -261,7 +261,7 @@
     let evs = "";
     day.blocks.forEach((b) => {
       if (b.at < base || b.at >= base + 720) return;
-      evs += `<div class="cad-blk${b.done ? " done" : ""}" style="top:${((b.at - base) / 720) * 100}%;height:${Math.max((b.m / 720) * 100, 4.2)}%;${cStyle(b.s).slice(6, -1)}">
+      evs += `<div class="cad-blk${b.done ? " done" : ""}" style="top:${((b.at - base) / 720) * 100}%;height:${Math.max((b.m / 720) * 100, 4.2)}%;--c:${cadColor(b.s)}">
         <button type="button" class="cad-box" data-cad-done="${b.id}" aria-label="Mark done">${b.done ? "✓" : ""}</button>
         <div class="cad-blk-t"><span>${esc(b.t)}</span><small>${esc(cadName(b.s))}, ${dur(b.m)}</small></div>
         <button type="button" class="cad-x" data-cad-del="${b.id}" aria-label="Remove">✕</button>
