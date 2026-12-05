@@ -1421,13 +1421,35 @@ body.cad-open #view-cadence { display: flex; }
   font-weight: 700; font-size: 11.5px; color: var(--cad-ink); background: transparent;
 }
 #view-cadence .cad-sm:hover { background: var(--cad-ink); color: var(--cad-paper); }
-#view-cadence .cad-custom { margin-top: 8px; }
-#view-cadence .cad-custom input {
-  flex: 1; min-width: 70px; border: 1.5px solid var(--cad-rule); border-radius: 3px;
-  background: transparent; color: var(--cad-ink); padding: 4px 8px; font: 500 12px Karla, sans-serif;
+#view-cadence .cad-logged {
+  display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center;
+  margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--cad-rule);
 }
-#view-cadence .cad-custom input.bad { border-color: var(--cad-mar); }
-#view-cadence .cad-custom input::placeholder { color: var(--cad-mu); opacity: .7; }
+#view-cadence .cad-logged .cad-k { font-size: 13px; margin-right: 2px; }
+#view-cadence .cad-log-chip {
+  border: 1px solid var(--cad-rule); border-radius: 3px; background: transparent;
+  color: var(--cad-ink); font: 500 12px/1.2 Karla, sans-serif; padding: 3px 7px;
+}
+#view-cadence .cad-log-chip:hover { border-color: var(--cad-mar); color: var(--cad-mar); }
+#view-cadence .cad-frame { list-style: none; padding: 0; margin: 6px 0 0; }
+#view-cadence .cad-frame li {
+  display: flex; gap: 7px; align-items: baseline; flex-wrap: wrap;
+  border-bottom: 1px solid var(--cad-rule); padding: 8px 0; font-size: 13px;
+}
+#view-cadence .cad-frame .cad-t { flex: 1 1 120px; min-width: 0; }
+#view-cadence .cad-frame .cad-t span {
+  background: linear-gradient(transparent 55%, color-mix(in srgb, var(--c) calc(var(--cad-ha) * 90%), transparent) 55%);
+  padding: 0 2px;
+}
+#view-cadence .cad-frame small { font-size: 11.5px; color: var(--cad-mu); white-space: nowrap; }
+#view-cadence .cad-at {
+  border: 1.5px solid var(--cad-rule); border-radius: 3px; background: transparent;
+  color: var(--cad-ink); font: 500 15px/1 Caveat, cursive; padding: 2px 4px; min-width: 6.5rem;
+}
+#view-cadence .cad-at:focus { outline: none; border-color: var(--cad-ink); }
+#view-cadence .cad-end {
+  font: 500 14px/1 Caveat, cursive; color: var(--cad-mu); white-space: nowrap; min-width: 3.6rem;
+}
 #view-cadence .cad-ruled {
   flex: 1; min-height: 30px; margin-top: 18px;
   border-top: 1px solid var(--cad-rule); position: relative; overflow: hidden;

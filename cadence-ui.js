@@ -162,13 +162,70 @@
     return t + m <= D1 * 60 ? t : null;
   }
 
+  function overlaps(iso, at, m, skipId) {
+    const end = at + m;
+    for (const b of dayBlocks(iso)) {
+      if (skipId != null && String(b.id) === String(skipId)) continue;
+      if (at < b.at + b.m && end > b.at) return b;
+    }
+    return null;
+  }
+
+  function toTimeInput(m) {
+    if (m == null || !Number.isFinite(+m)) return "";
+    const h = Math.floor(+m / 60);
+    const mi = Math.round(+m % 60);
+    return String(h).padStart(2, "0") + ":" + String(mi).padStart(2, "0");
+  }
+
+  function fromTimeInput(v) {
+    const m = String(v || "").match(/^(\d{1,2}):(\d{2})$/);
+    if (!m) return null;
+    const h = +m[1], mi = +m[2];
+    if (h > 23 || mi > 59) return null;
+    return h * 60 + mi;
+  }
+
   function place(q, iso) {
-    const at = fit(iso, q.m);
-    if (at == null) return false;
+    let at;
+    if (q.at != null && Number.isFinite(+q.at)) {
+      at = +q.at;
+      if (at < 0 || at + q.m > 24 * 60) return { ok: false, reason: "past" };
+      const hit = overlaps(iso, at, q.m);
+      if (hit) return { ok: false, reason: "overlap", hit };
+    } else {
+      at = fit(iso, q.m);
+      if (at == null) return { ok: false, reason: "nofit" };
+    }
     const cad = ensureCad();
     dayBlocks(iso).push({ id: cad.uid++, t: q.t, s: q.s, m: q.m, at, done: false });
     cad.queue = cad.queue.filter((x) => x !== q && x.id !== q.id);
-    return at;
+    return { ok: true, at };
+  }
+
+  function loggedRows(iso) {
+    const rec = state.time[iso] || {};
+    const rows = [];
+    const seen = new Set();
+    const push = (sid) => {
+      if (seen.has(sid)) return;
+      const sec = typeof liveSecs === "function" ? (liveSecs(sid, iso) || 0) : (rec[sid] || 0);
+      if (sec > 0) {
+        seen.add(sid);
+        rows.push({ sid, mins: Math.round(sec / 60) });
+      }
+    };
+    cadSubjects().forEach((s) => push(s.id));
+    Object.keys(rec).forEach((k) => push(k));
+    return rows;
+  }
+
+  function clearLogged(iso, sid) {
+    if (!sid) return;
+    if (state.run && state.run.subj === sid && typeof commitRun === "function") commitRun();
+    const rec = (state.time[iso] = state.time[iso] || {});
+    rec[sid] = 0;
+    if (typeof save === "function") save();
   }
 
   function studiedMins(iso) {
@@ -365,7 +422,13 @@
          <button type="button" data-cad-done="${undone.id}">Tick it off</button>`
       : `<span class="cad-k">all clear</span><h2>Nothing left on the page.</h2>
          <span class="cad-hand cad-sub">Write down a topic on the left.</span>`;
-    const addLabel = day.today ? "add to today:" : `add to ${day.short}:`;
+    const logs = loggedRows(day.iso);
+    const loggedHtml = logs.length
+      ? `<div class="cad-logged">
+          <span class="cad-k">logged on this page</span>
+          ${logs.map((r) => `<button type="button" class="cad-log-chip" data-cad-clr="${esc(r.sid)}" title="Clear ${esc(cadName(r.sid))} time for this day">${esc(cadName(r.sid))} ${dur(r.mins)} ✕</button>`).join("")}
+        </div>`
+      : "";
     return `<div class="cad-pg-in r">
       <div class="cad-note">${note}</div>
       <div class="cad-tally-head">
@@ -373,6 +436,7 @@
         <span class="cad-hand">${dur(day.studied)} down, ${dur(Math.max(0, GOAL - day.studied))} to reach ${dur(GOAL)}</span>
       </div>
       <div class="cad-tally" aria-label="Study time">${tallyInner(day.studied)}</div>
+      ${loggedHtml}
       <div class="cad-sec">
         <h3>To pencil in <span class="cad-hand">${day.queue.length ? "(" + day.queue.length + ")" : ""}</span></h3>
         <ul class="cad-q">${day.queue.length
@@ -386,17 +450,20 @@
         <div class="cad-row" style="margin-top:9px"><button type="button" class="cad-sm" data-cad-all>Pencil in all</button></div>
       </div>
       <div class="cad-sec">
-        <h3>Studied from books?</h3>
-        <span class="cad-k" style="font-size:15px">${esc(addLabel)}</span>
-        <div class="cad-row" style="margin-top:5px">
-          <button type="button" class="cad-sm" data-cad-log="30">+30m</button>
-          <button type="button" class="cad-sm" data-cad-log="60">+1h</button>
-          <button type="button" class="cad-sm" data-cad-log="120">+2h</button>
-        </div>
-        <form class="cad-row cad-custom" data-cad-custom>
-          <input type="text" name="mins" placeholder="45, 1:30, 90m..." inputmode="text" autocomplete="off" aria-label="Custom minutes">
-          <button type="submit" class="cad-sm">Add</button>
-        </form>
+        <h3>Time frame <span class="cad-hand">${day.queue.length ? "(" + day.queue.length + ")" : ""}</span></h3>
+        <span class="cad-k" style="font-size:14px">Set a start time for each waiting task. Gaps between them are your breaks.</span>
+        <ul class="cad-frame">${day.queue.length
+          ? day.queue.map((q) => {
+              const end = q.at != null && Number.isFinite(+q.at) ? (+q.at + q.m) : null;
+              return `<li>
+              <span class="cad-t"><span ${cStyle(q.s)}>${esc(q.t)}</span> <small>${dur(q.m)}</small></span>
+              <input type="time" class="cad-at" data-cad-at="${q.id}" value="${toTimeInput(q.at)}" aria-label="Start time for ${esc(q.t)}">
+              <span class="cad-end">${end != null && end <= 24 * 60 ? "→ " + fmt(end) : "→ —"}</span>
+              <button type="button" class="cad-pen" data-cad-fit="${q.id}">pencil in</button>
+            </li>`;
+            }).join("")
+          : `<li style="border-bottom:0"><span class="cad-hand" style="font-size:18px;color:var(--cad-mu)">Nothing waiting.</span></li>`}
+        </ul>
       </div>
       <div class="cad-ruled"><span>margin notes…</span><div></div></div>
     </div>`;
@@ -1007,9 +1074,12 @@
       return;
     }
     if (d.cadDel) {
-      cad.blocks[iso] = dayBlocks(iso).filter((x) => String(x.id) !== String(d.cadDel));
+      const x = dayBlocks(iso).find((b) => String(b.id) === String(d.cadDel));
+      if (x && x.done) adjustTime(iso, x.s, -x.m);
+      cad.blocks[iso] = dayBlocks(iso).filter((b) => b !== x && String(b.id) !== String(d.cadDel));
       persist();
-      paint(iso);
+      if (typeof renderAll === "function") renderAll();
+      else paint(iso);
       return;
     }
     if (d.cadQd) {
@@ -1021,29 +1091,44 @@
     if (d.cadFit) {
       const q = cad.queue.find((x) => String(x.id) === String(d.cadFit));
       if (!q) return;
-      const at = place(q, iso);
-      toast(at === false ? "No free slot left on this page" : "Pencilled in at " + fmt(at));
+      const r = place(q, iso);
+      if (!r.ok) {
+        if (r.reason === "overlap") toast("Overlaps " + (r.hit.t || "another task") + " at " + fmt(r.hit.at));
+        else if (r.reason === "past") toast("That time runs past midnight");
+        else toast("No free slot left on this page");
+      } else toast("Pencilled in at " + fmt(r.at));
       persist();
       paint(iso);
       return;
     }
-    if (d.cadLog) {
-      const sid = cadUi.sub || (cadSubjects()[0] && cadSubjects()[0].id);
-      if (!sid) return toast("Pick a subject first");
-      if (addTime(iso, sid, +d.cadLog)) {
-        toast("Added " + dur(+d.cadLog) + " · " + cadName(sid));
-        if (typeof renderAll === "function") renderAll();
-        else paint(iso);
-      }
+    if (d.cadClr) {
+      const sid = d.cadClr;
+      const name = cadName(sid);
+      if (!window.confirm("Clear " + name + " time on this page?\nThis also removes stopwatch time for " + name + " on this day.")) return;
+      clearLogged(iso, sid);
+      toast("Cleared " + name);
+      if (typeof renderAll === "function") renderAll();
+      else paint(iso);
       return;
     }
     if ("cadAll" in d) {
-      let k = 0;
-      for (const q of cad.queue.slice()) {
-        if (place(q, iso) === false) break;
+      let k = 0, clash = 0;
+      const list = cad.queue.slice().sort((a, b) => {
+        const aa = a.at != null && Number.isFinite(+a.at) ? +a.at : Infinity;
+        const bb = b.at != null && Number.isFinite(+b.at) ? +b.at : Infinity;
+        return aa - bb;
+      });
+      for (const q of list) {
+        const r = place(q, iso);
+        if (!r.ok) {
+          if (r.reason === "overlap" || r.reason === "past") { clash++; continue; }
+          break;
+        }
         k++;
       }
-      toast(k ? k + " pencilled in" : "Nothing to place");
+      toast(k
+        ? (k + " pencilled in" + (clash ? ", " + clash + " clash" + (clash === 1 ? "" : "es") : ""))
+        : (clash ? clash + " clash" + (clash === 1 ? "" : "es") : "Nothing to place"));
       persist();
       paint(iso);
       return;
@@ -1073,33 +1158,17 @@
     if (row) row.querySelectorAll(".cad-chip.dur").forEach((c) => c.classList.remove("on"));
   });
 
-  document.addEventListener("submit", (e) => {
-    const form = e.target.closest("[data-cad-custom]");
-    if (!form) return;
-    e.preventDefault();
-    const iso = viewIso();
-    const sid = cadUi.sub || (cadSubjects()[0] && cadSubjects()[0].id);
-    if (!sid) return toast("Pick a subject first");
-    const inp = form.querySelector("input");
-    const raw = inp ? inp.value : "";
-    if (typeof parseMins === "function") {
-      const sec = parseMins(raw);
-      if (sec <= 0) { if (inp) { inp.classList.add("bad"); inp.focus(); } return toast("Try 45, 1:30 or 90m"); }
-      if (typeof clockLog === "function" && clockLog(sid, raw, iso)) {
-        if (inp) inp.value = "";
-        toast("Added " + dur(Math.round(sec / 60)) + " · " + cadName(sid));
-        if (typeof renderAll === "function") renderAll();
-        else paint(iso);
-      }
-      return;
-    }
-    const m = parseFloat(String(raw).replace(/[^\d.]/g, ""));
-    if (!m) return toast("Enter minutes");
-    if (addTime(iso, sid, m)) {
-      if (inp) inp.value = "";
-      toast("Added " + dur(m));
-      paint(iso);
-    }
+  document.addEventListener("change", (e) => {
+    const inp = e.target.closest("[data-cad-at]");
+    if (!inp) return;
+    const cad = ensureCad();
+    const q = cad.queue.find((x) => String(x.id) === String(inp.dataset.cadAt));
+    if (!q) return;
+    const mins = fromTimeInput(inp.value);
+    if (mins == null) delete q.at;
+    else q.at = mins;
+    persist();
+    paint(viewIso(), { draft: draftValue() });
   });
 
   document.addEventListener("keydown", (e) => {
