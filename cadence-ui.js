@@ -321,6 +321,7 @@
       evs += `<div class="cad-blk${b.done ? " done" : ""}" style="top:${((b.at - base) / 720) * 100}%;height:${Math.max((b.m / 720) * 100, 4.2)}%;--c:${cadColor(b.s)}">
         <button type="button" class="cad-box" data-cad-done="${b.id}" aria-label="Mark done">${b.done ? "✓" : ""}</button>
         <div class="cad-blk-t"><span>${esc(b.t)}</span><small>${esc(cadName(b.s))}, ${dur(b.m)}</small></div>
+        <button type="button" class="cad-x cad-more" data-cad-edit="${b.id}" aria-label="Edit time and topic" title="Edit">⋯</button>
         <button type="button" class="cad-x" data-cad-del="${b.id}" aria-label="Remove">✕</button>
       </div>`;
     });
@@ -1082,6 +1083,11 @@
       else paint(iso);
       return;
     }
+    if (d.cadEdit) {
+      const x = dayBlocks(iso).find((b) => String(b.id) === String(d.cadEdit));
+      if (x) openBlockEditor(iso, x);
+      return;
+    }
     if (d.cadQd) {
       cad.queue = cad.queue.filter((x) => String(x.id) !== String(d.cadQd));
       persist();
@@ -1147,6 +1153,56 @@
       return;
     }
   });
+
+  function openBlockEditor(iso, blk) {
+    const old = document.querySelector(".cad-edit-back");
+    if (old) old.remove();
+    const back = document.createElement("div");
+    back.className = "cad-edit-back";
+    back.innerHTML = `<form class="cad-edit" role="dialog" aria-label="Edit block">
+      <h3>Edit block</h3>
+      <label>Topic <input name="t" type="text" required value="${esc(blk.t)}"></label>
+      <div class="cad-edit-row">
+        <label>Start <input name="at" type="time" required value="${toTimeInput(blk.at)}"></label>
+        <label>Minutes <input name="m" type="number" min="5" max="720" step="5" required value="${blk.m}"></label>
+      </div>
+      <p class="cad-edit-err" hidden></p>
+      <div class="cad-edit-btns">
+        <button type="button" data-edit-cancel>Cancel</button>
+        <button type="submit">Save</button>
+      </div>
+    </form>`;
+    document.body.appendChild(back);
+    const form = back.querySelector("form");
+    const err = back.querySelector(".cad-edit-err");
+    const close = () => back.remove();
+    back.addEventListener("click", (e) => {
+      if (e.target === back || e.target.closest("[data-edit-cancel]")) close();
+    });
+    back.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const t = form.t.value.trim();
+      const at = fromTimeInput(form.at.value);
+      const m = Math.round(+form.m.value);
+      const fail = (msg) => { err.textContent = msg; err.hidden = false; };
+      if (!t) return fail("Write a topic");
+      if (at == null) return fail("Pick a start time");
+      if (!(m >= 5 && m <= 720)) return fail("Minutes must be 5–720");
+      if (at + m > 24 * 60) return fail("That runs past midnight");
+      const hit = overlaps(iso, at, m, blk.id);
+      if (hit) return fail("Overlaps " + (hit.t || "another task") + " at " + fmt(hit.at));
+      if (blk.done && m !== blk.m) adjustTime(iso, blk.s, m - blk.m);
+      Object.assign(blk, { t, at, m });
+      close();
+      toast("Updated");
+      persist();
+      if (typeof renderAll === "function") renderAll();
+      else paint(iso);
+    });
+    form.t.focus();
+    form.t.select();
+  }
 
   document.addEventListener("input", (e) => {
     const inp = e.target.closest(".cad-for-custom input");
