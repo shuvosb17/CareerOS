@@ -1,16 +1,16 @@
-// Day 1 is Friday 27 November 2026; day 155 is Friday 30 April 2027.
-const START_DATE = new Date(2026, 10, 27);
-const TOTAL_DAYS = 155;
-const LEARNING_DAYS = 130; // days 131-155 are final revision, model tests and past papers
+// Day 1 is Saturday 5 December 2026; day 177 is Sunday 30 May 2027.
+const START_DATE = new Date(2026, 11, 5);
+const TOTAL_DAYS = 177;
+const LEARNING_DAYS = 152; // days 153-177 are final revision, model tests and past papers
 const FINAL_DAYS = TOTAL_DAYS - LEARNING_DAYS;
 // Every 7th learning day is a weekly revision day, so the rest are study days.
 const STUDY_DAYS = LEARNING_DAYS - Math.floor(LEARNING_DAYS / 7);
 
 const PHASES = [
-  { n: 1, name: "Foundation", focus: "Arithmetic, core grammar, programming & DSA", from: 1, to: 42, color: "#4f46e5" },
-  { n: 2, name: "Core Build", focus: "Algebra, sentences, databases, networks & OS", from: 43, to: 86, color: "#059669" },
-  { n: 3, name: "Advanced", focus: "Geometry, vocabulary, literature, software & emerging IT", from: 87, to: 130, color: "#d97706" },
-  { n: 4, name: "Revision & Mocks", focus: "Full revision, model tests & past papers", from: 131, to: 155, color: "#e11d48" },
+  { n: 1, name: "Foundation", focus: "Arithmetic, core grammar, programming & DSA", from: 1, to: 49, color: "#4f46e5" },
+  { n: 2, name: "Core Build", focus: "Algebra, sentences, databases, networks & OS", from: 50, to: 101, color: "#059669" },
+  { n: 3, name: "Advanced", focus: "Geometry, vocabulary, literature, software & emerging IT", from: 102, to: 152, color: "#d97706" },
+  { n: 4, name: "Revision & Mocks", focus: "Full revision, model tests & past papers", from: 153, to: 177, color: "#e11d48" },
 ];
 
 const REFS = {

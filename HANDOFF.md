@@ -1,6 +1,6 @@
 # Handoff: CareerOS / “Two Hundred Days”
 
-Last updated: 30 Nov 2026 (CareerOS rename + favicon)
+Last updated: 5 Dec 2026 (fresh plan 5 Dec → 30 May)
 
 ## 1. Goal and status
 
@@ -42,7 +42,7 @@ Script load order in `index.html`:
 |---|---|
 | `index.html` | Shell: masthead, 8 tabs, view sections, drawer. No Bengali header line. IT tab badge is ★. |
 | `styles.css` | Ledger design system + Exam tree cards, Arena, stopwatches, IT focus strip. |
-| `data.js` | Plan: `START_DATE`, phases, Math/English units, `buildPlan()`, resources. **155 days** total (not 200). |
+| `data.js` | Plan: `START_DATE`, phases, Math/English units, `buildPlan()`, resources. **177 days** (5 Dec 2026 → 30 May 2027). |
 | `it-syllabus.js` | IT book index (`IT_BOOK`, `IT_CHAPTERS`, …) for Compact IT Job Solution. |
 | `exams.js` | Question bank core (no DOM): storage, paste parser, tree scopes, sessions, Arena helpers, JSON backup. |
 | `exam-ui.js` | Exam UI: library, Job Solution tree navigator, Questions Management, importer, runner, result. |
@@ -136,7 +136,7 @@ Job Solution
 
 ## 9. Plan data (high level)
 
-- `START_DATE` in `data.js`: **27 Nov 2026**; `TOTAL_DAYS = 155` (learning + final IT phase).
+- `START_DATE` in `data.js`: **5 Dec 2026**; `TOTAL_DAYS = 177` (152 learning + 25 final). Ledger `LEDGER_V = 3` is a clean reset of ticks/hours/Cadence; Exam bank is kept.
 - Math/English units still drive Today/Trail/Contents.
 - Every study task list ends with **Job Solution Review**.
 - IT syllabus from Compact IT Job Solution pages/chapters in `it-syllabus.js`.

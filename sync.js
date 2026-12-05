@@ -365,9 +365,19 @@
     } catch (e) { /* cache full */ }
   }
 
+  function ledgerVersion(data) {
+    return Number((data && data.v) || 2);
+  }
+
+  function isStaleLedger(data) {
+    const need = (typeof LEDGER_V === "number") ? LEDGER_V : 3;
+    return ledgerVersion(data) < need;
+  }
+
   function applyLedgerFromCloud(row) {
     const st = getState();
-    if (!st || !row || !row.data) return;
+    if (!st || !row || !row.data) return false;
+    if (isStaleLedger(row.data)) return false;
     const run = st.run;
     const d = row.data;
     const cad = d.cad && typeof d.cad === "object"
@@ -378,7 +388,7 @@
         }
       : (st.cad || { blocks: {}, queue: [], uid: 1 });
     Object.assign(st, {
-      v: d.v || 2,
+      v: d.v || ((typeof LEDGER_V === "number") ? LEDGER_V : 3),
       checks: d.checks || {},
       over: d.over || {},
       notes: d.notes || {},
@@ -395,6 +405,14 @@
       const copy = Object.assign({}, st);
       localStorage.setItem("bcs-ledger", JSON.stringify(copy));
     } catch (e) { /* ignore */ }
+    return true;
+  }
+
+  async function upsertFreshLedger() {
+    const { error } = await Sync.client.from("ledgers").upsert({
+      user_id: Sync.user.id, workspace_id: Sync.workspaceId, data: ledgerPayload(), updated_at: new Date().toISOString(),
+    }, { onConflict: "user_id,workspace_id" });
+    if (error) throw error;
   }
 
   function ledgerPayload() {
@@ -671,13 +689,10 @@
       await seedCompFundIfNeeded(m);
       await seedSubjectITIfNeeded(m);
 
-      if (cloud.ledger) {
-        applyLedgerFromCloud(cloud.ledger);
+      if (cloud.ledger && applyLedgerFromCloud(cloud.ledger)) {
+        /* cloud ledger is current */
       } else {
-        const { error } = await Sync.client.from("ledgers").upsert({
-          user_id: Sync.user.id, workspace_id: ws, data: ledgerPayload(), updated_at: new Date().toISOString(),
-        }, { onConflict: "user_id,workspace_id" });
-        if (error) throw error;
+        await upsertFreshLedger();
       }
       setMeta({ migrated: ws, syncV: SYNC_SCHEMA_V, migratedAt: new Date().toISOString() });
       Sync._lastPullAt = Date.now();
@@ -713,7 +728,9 @@
     await seedJobITIfNeeded(m);
     await seedCompFundIfNeeded(m);
     await seedSubjectITIfNeeded(m);
-    if (cloud.ledger) applyLedgerFromCloud(cloud.ledger);
+    if (cloud.ledger) {
+      if (!applyLedgerFromCloud(cloud.ledger)) await upsertFreshLedger();
+    }
     Sync._lastPullAt = Date.now();
     Sync._lastFp = fingerprint();
   }
@@ -742,6 +759,13 @@
     if (!navigator.onLine) { setStatus("offline"); return; }
     let box = outboxRead();
     if (!box.length) return;
+    // Drop stale ledger jobs so an old phone cannot push a pre-reset ledger back up.
+    const cleaned = box.filter((j) => !(j && j.type === "ledger" && isStaleLedger(j.data)));
+    if (cleaned.length !== box.length) {
+      outboxWrite(cleaned);
+      box = cleaned;
+      if (!box.length) return;
+    }
     Sync._flushing = true;
     setStatus("syncing");
     let hardError = null;
@@ -802,6 +826,7 @@
     const ws = Sync.workspaceId;
     const uid = Sync.user.id;
     if (job.type === "ledger") {
+      if (isStaleLedger(job.data)) return; // drop old v2 ledger writes from the outbox
       const { error } = await Sync.client.from("ledgers").upsert({
         user_id: uid, workspace_id: ws, data: job.data, updated_at: new Date().toISOString(),
       }, { onConflict: "user_id,workspace_id" });
@@ -1099,7 +1124,9 @@
       await seedJobITIfNeeded(meta());
       await seedCompFundIfNeeded(meta());
       await seedSubjectITIfNeeded(meta());
-      if (cloud.ledger) applyLedgerFromCloud(cloud.ledger);
+      if (cloud.ledger) {
+        if (!applyLedgerFromCloud(cloud.ledger)) await upsertFreshLedger();
+      }
       Sync._lastPullAt = Date.now();
       const fp = fingerprint();
       const changed = fp !== Sync._lastFp;

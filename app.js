@@ -2,7 +2,7 @@ const PLAN = buildPlan();
 const DAY_MS = 864e5;
 const now = new Date();
 const today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-// TODAY is 0 until day 1 (27 Nov 2026) arrives; DAY_NOW is the day the screens focus on.
+// TODAY is 0 until day 1 (5 Dec 2026) arrives; DAY_NOW is the day the screens focus on.
 const TODAY = Math.min(TOTAL_DAYS, Math.max(0, Math.floor((today0 - START_DATE) / DAY_MS) + 1));
 const DAY_NOW = Math.max(1, TODAY);
 const DW = 28; // px per day on the trail
@@ -16,8 +16,8 @@ const SUBJ = {
 const LANES = ["math", "eng", "it"];
 const VIEWS = ["today", "it", "trail", "ledger", "shelf", "exam", "arena", "cadence"];
 
-// The ledger holds only what you do. Version 2 starts clean: older data came from the demo plan.
-const LEDGER_V = 2;
+// The ledger holds only what you do. Version 3 is the fresh start on 5 Dec 2026.
+const LEDGER_V = 3;
 const state = (() => {
   const fresh = {
     v: LEDGER_V, checks: {}, over: {}, notes: {}, conf: {}, resProg: {}, customRes: [],
@@ -34,6 +34,10 @@ const state = (() => {
       if (!Array.isArray(merged.cad.queue)) merged.cad.queue = [];
       if (!merged.cad.uid) merged.cad.uid = 1;
       return merged;
+    }
+    // One-shot backup of the previous ledger before the fresh start.
+    if (raw && Number(raw.v) === 2 && !localStorage.getItem("bcs-ledger-v2-backup")) {
+      try { localStorage.setItem("bcs-ledger-v2-backup", JSON.stringify(raw)); } catch (e) { /* ignore */ }
     }
   } catch (e) { /* fall through to a fresh ledger */ }
   return fresh;
