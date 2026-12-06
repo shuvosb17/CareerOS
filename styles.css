@@ -476,7 +476,7 @@ h1.title em { font-style: italic; font-weight: 400; color: var(--red); letter-sp
 .shelf-base { height: 12px; background: var(--ink); margin-top: 0; position: relative; }
 .shelf-base::after { content: ""; position: absolute; left: 0; right: 0; top: 12px; height: 8px; background: repeating-linear-gradient(135deg, var(--rule) 0 1px, transparent 1px 5px); }
 .cat { margin-top: 54px; border-top: 1px solid var(--ink); }
-.cat-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.1fr) 130px 210px 40px; gap: 24px; align-items: center; padding: 18px 0; border-bottom: 1px solid var(--rule); }
+.cat-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.1fr) 130px 210px minmax(70px, auto); gap: 24px; align-items: center; padding: 18px 0; border-bottom: 1px solid var(--rule); }
 .cat-row .tt { font: 400 21px/1.15 var(--serif); letter-spacing: -.015em; }
 .cat-row .tt .sw { margin-right: 10px; }
 .cat-row .nt { color: var(--ink-2); font-size: 13.5px; }
@@ -484,6 +484,9 @@ h1.title em { font-style: italic; font-weight: 400; color: var(--red); letter-sp
 .cat-row .pg b { width: 34px; text-align: right; font-weight: 500; }
 .cat-row a { font: 500 12px var(--mono); color: var(--blue); text-decoration: none; text-align: right; }
 .cat-row a:hover { text-decoration: underline; }
+.cat-row .cat-acts { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.cat-row .cat-acts .q-link { font: 500 12px var(--mono); color: var(--ink-2); background: transparent; border: 0; padding: 0; cursor: pointer; }
+.cat-row .cat-acts .q-link:hover { color: var(--red, #e36b6b); }
 input[type="range"] { -webkit-appearance: none; appearance: none; flex: 1; height: 18px; background: transparent; cursor: pointer; }
 input[type="range"]::-webkit-slider-runnable-track { height: 3px; background: var(--rule); }
 input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 18px; background: var(--ink); margin-top: -7.5px; }
@@ -1381,6 +1384,57 @@ body.cad-open #view-cadence { display: flex; }
   padding: 5px 12px; border-radius: 4px; border: 1.5px solid #2b2b35; background: transparent; color: #2b2b35; font-weight: 700;
 }
 .cad-edit-btns button[type="submit"] { background: #2b2b35; color: #fbfaf5; }
+
+/* Exam → Shelf resource links */
+.q-legend-res { display: flex; align-items: center; gap: 8px; }
+.q-res-btn {
+  position: relative; display: inline-grid; place-items: center;
+  width: 32px; height: 32px; border-radius: 4px; flex: none;
+  border: 1.5px solid var(--line, #3a3a45); background: transparent; color: var(--ink, #f4f1ea);
+}
+.q-res-btn:hover { border-color: var(--paper, #f4f1ea); }
+.q-res-btn i {
+  position: absolute; top: -5px; right: -5px; min-width: 14px; height: 14px; padding: 0 3px;
+  border-radius: 7px; background: var(--yellow, #e8c547); color: #1a1713;
+  font: 700 9px/14px Karla, sans-serif; text-align: center;
+}
+.q-ncard header { display: flex; align-items: flex-start; gap: 8px; }
+.q-ncard header .q-ntitle { flex: 1; min-width: 0; text-align: left; }
+.q-ncard .q-nbtns .q-res-btn { width: 30px; height: 30px; }
+.q-res-back {
+  position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center;
+  background: rgba(10, 10, 16, .55);
+}
+.q-res-dlg {
+  width: min(380px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow: auto;
+  padding: 16px 18px; border-radius: 8px; background: #121218; color: #f4f1ea;
+  border: 1px solid #3a3a45; display: grid; gap: 10px; font: 500 13px/1.35 Karla, sans-serif;
+}
+.q-res-dlg h3 { margin: 0; font: 600 22px/1 "Iowan Old Style", "Palatino Linotype", Palatino, serif; }
+.q-res-path { margin: 0; color: #9a97a5; font-size: 12px; }
+.q-res-empty { margin: 0; color: #9a97a5; }
+.q-res-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.q-res-list li {
+  display: flex; gap: 10px; align-items: flex-start; justify-content: space-between;
+  padding: 8px 0; border-bottom: 1px solid #2c2c36;
+}
+.q-res-list b { display: block; font-size: 13px; }
+.q-res-list small { display: block; color: #9a97a5; margin-top: 2px; }
+.q-res-acts { display: flex; gap: 8px; flex: none; }
+.q-res-acts a, .q-res-acts button {
+  background: transparent; border: 0; color: #cfc9b8; font: 700 11px/1 Karla, sans-serif; padding: 0; cursor: pointer;
+}
+.q-res-acts a:hover, .q-res-acts button:hover { color: #fff; }
+.q-res-dlg label { display: grid; gap: 4px; font-size: 12px; color: #9a97a5; }
+.q-res-dlg input {
+  font: inherit; color: #f4f1ea; padding: 7px 9px; border: 1px solid #3a3a45; border-radius: 4px; background: #1a1a22;
+}
+.q-res-err { margin: 0; color: #e36b6b; font-size: 12px; }
+.q-res-btns { display: flex; justify-content: flex-end; gap: 8px; }
+.q-res-btns button {
+  padding: 6px 12px; border-radius: 4px; border: 1.5px solid #f4f1ea; background: transparent; color: #f4f1ea; font-weight: 700;
+}
+.q-res-btns button[type="submit"] { background: #f4f1ea; color: #121218; }
 #view-cadence .cad-now { position: absolute; left: 0; right: 0; border-top: 2px solid var(--cad-mar); z-index: 3; }
 #view-cadence .cad-now b { position: absolute; right: 2px; top: -16px; font: 500 15px/1 Caveat, cursive; color: var(--cad-mar); }
 #view-cadence .cad-fold { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }

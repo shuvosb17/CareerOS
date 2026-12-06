@@ -21,6 +21,7 @@ const LEDGER_V = 3;
 const state = (() => {
   const fresh = {
     v: LEDGER_V, checks: {}, over: {}, notes: {}, conf: {}, resProg: {}, customRes: [],
+    shelfReset: 0,
     sessions: {}, time: {}, run: null,
     recovery: { dailyMins: 45, mode: "deadline", deferred: {} },
     cad: { blocks: {}, queue: [], uid: 1 },
@@ -33,6 +34,7 @@ const state = (() => {
       if (!merged.cad.blocks || typeof merged.cad.blocks !== "object") merged.cad.blocks = {};
       if (!Array.isArray(merged.cad.queue)) merged.cad.queue = [];
       if (!merged.cad.uid) merged.cad.uid = 1;
+      if (!Array.isArray(merged.customRes)) merged.customRes = [];
       return merged;
     }
     // One-shot backup of the previous ledger before the fresh start.
@@ -450,8 +452,17 @@ function itPagesDone() {
   return n;
 }
 const IT_PAGES_TOTAL = IT_CHAPTERS.reduce((a, c) => a + c.pages, 0);
-const allRes = () => [...RESOURCES, ...state.customRes];
-const resProg = (r) => (r.title in state.resProg ? state.resProg[r.title] : r.progress);
+function ensureShelfReset() {
+  if (state.shelfReset) return;
+  state.customRes = (state.customRes || []).filter((r) => r && r.fromExam);
+  state.shelfReset = 1;
+  save();
+}
+const allRes = () => {
+  ensureShelfReset();
+  return [...RESOURCES, ...(state.customRes || [])];
+};
+const resProg = (r) => (r.title in state.resProg ? state.resProg[r.title] : (r.progress || 0));
 
 /* ---------- shared pieces ---------- */
 function clockHTML(subj) {
@@ -844,30 +855,44 @@ function renderShelf() {
   const tab = ui.shelfTab;
   const f = ui.resFilter;
   const list = allRes().filter((r) => f === "all" || r.subject === f);
-  const col = { math: ["var(--blue)", "var(--on-blue)"], eng: ["var(--red)", "var(--on-red)"], it: ["var(--yellow)", "#1a1713"], all: ["var(--ink)", "var(--paper)"] };
-  const hash = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const col = {
+    math: ["var(--blue)", "var(--on-blue)"],
+    eng: ["var(--red)", "var(--on-red)"],
+    it: ["var(--yellow)", "#1a1713"],
+    job: ["var(--yellow)", "#1a1713"],
+    all: ["var(--ink)", "var(--paper)"],
+  };
+  const hash = (s) => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
   const TY = { pdf: "PDF", book: "BOOK", video: "VID", web: "WEB", note: "NOTE" };
-  const SN = { math: "Math", eng: "English", it: "IT", all: "General" };
+  const SN = { math: "Math", eng: "English", it: "IT", job: "Job Solution", all: "General" };
+  const spineCol = (r) => col[r.subject] || col.all;
+  const empty = !list.length
+    ? `<div class="q-empty" style="margin:18px 0">No resources yet. Add a Drive link from a topic in The Exam.</div>`
+    : "";
   const resources = `
   <div>
     <div class="toolbar">
-      <div class="seg">${[["all", "All"], ["math", "Math"], ["eng", "English"], ["it", "IT"]].map(([k, l]) => `<button data-seg="resFilter:${k}" class="${f === k ? "on" : ""}">${l}</button>`).join("")}</div>
+      <div class="seg">${[["all", "All"], ["math", "Math"], ["eng", "English"], ["it", "IT"], ["job", "Job Solution"]].map(([k, l]) => `<button data-seg="resFilter:${k}" class="${f === k ? "on" : ""}">${l}</button>`).join("")}</div>
       <div class="legend"><button class="btn sm" data-add>+ Add a resource</button></div>
     </div>
+    ${empty}
     <div class="shelf">
-      ${list.map((r) => { const h = hash(r.title); const [c, on] = col[r.subject]; const p = resProg(r); return `
+      ${list.map((r) => { const h = hash(r.title); const [c, on] = spineCol(r); const p = resProg(r); return `
         <${r.src ? `a href="${esc(r.src)}" target="_blank" rel="noopener"` : "button"} class="spine" style="--c:${c};--on:${on};--h:${268 + (h % 80)}px;--w:${48 + (h % 3) * 8}px" title="${esc(r.title)} — ${p}%"><span class="fill" style="height:${p}%"></span><span class="st">${esc(r.title)}</span><span class="ty">${TY[r.type] || "FILE"}</span></${r.src ? "a" : "button"}>`; }).join("")}
     </div>
     <div class="shelf-base"></div>
   </div>
   <div class="cat">
-    ${list.map((r) => { const p = resProg(r); const c = col[r.subject][0]; return `
+    ${list.map((r) => { const p = resProg(r); const c = spineCol(r)[0]; const rid = r.id ? String(r.id) : ""; return `
       <div class="cat-row">
-        <div class="tt"><span class="sw" style="background:${c};${r.subject === "it" ? "outline:1px solid var(--ink)" : ""}"></span>${esc(r.title)}</div>
+        <div class="tt"><span class="sw" style="background:${c};${r.subject === "it" || r.subject === "job" ? "outline:1px solid var(--ink)" : ""}"></span>${esc(r.title)}</div>
         <div class="nt">${esc(r.note || "")}</div>
-        <div class="eyebrow ty2">${SN[r.subject]} · ${TY[r.type] || ""}</div>
+        <div class="eyebrow ty2">${SN[r.subject] || "General"} · ${TY[r.type] || ""}</div>
         <div class="pg"><input type="range" min="0" max="100" step="1" value="${p}" data-prog="${esc(r.title)}" aria-label="Progress"/><b>${p}%</b></div>
-        ${r.src ? `<a href="${esc(r.src)}" target="_blank" rel="noopener">Open</a>` : "<span></span>"}
+        <span class="cat-acts">
+          ${r.src ? `<a href="${esc(r.src)}" target="_blank" rel="noopener">Open</a>` : ""}
+          ${rid ? `<button type="button" class="q-link" data-delres="${esc(rid)}">Remove</button>` : ""}
+        </span>
       </div>`; }).join("")}
   </div>`;
   $("view-shelf").innerHTML = `
@@ -947,7 +972,7 @@ function renderDrawer() {
       <div class="dr-body">
         <label class="field"><span class="eyebrow">Title</span><input id="rTitle" placeholder="e.g. BCS Math Previous Questions"/></label>
         <label class="field"><span class="eyebrow">Type</span><select id="rType"><option value="book">Book</option><option value="pdf">PDF</option><option value="video">Video / playlist</option><option value="web">Website</option><option value="note">My notes</option></select></label>
-        <label class="field"><span class="eyebrow">Subject</span><select id="rSubj"><option value="math">Math</option><option value="eng">English</option><option value="it">IT</option><option value="all">General</option></select></label>
+        <label class="field"><span class="eyebrow">Subject</span><select id="rSubj"><option value="math">Math</option><option value="eng">English</option><option value="it">IT</option><option value="job">Job Solution</option><option value="all">General</option></select></label>
         <label class="field"><span class="eyebrow">Link (optional)</span><input id="rSrc" placeholder="https://…"/></label>
         <label class="field"><span class="eyebrow">Note</span><input id="rNote" placeholder="What it's for"/></label>
       </div>
@@ -1092,7 +1117,7 @@ function setView(v, { push = true } = {}) {
 }
 
 document.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-check],[data-day],[data-view],[data-seg],[data-complete],[data-close],[data-conf],[data-timer],[data-clock],[data-clockadd],[data-add],[data-saveres],[data-rec],[data-shelftab],[data-fallback]");
+  const t = e.target.closest("[data-check],[data-day],[data-view],[data-seg],[data-complete],[data-close],[data-conf],[data-timer],[data-clock],[data-clockadd],[data-add],[data-saveres],[data-delres],[data-rec],[data-shelftab],[data-fallback]");
   if (!t) return;
   const ds = t.dataset;
   if (ds.check) {
@@ -1136,8 +1161,20 @@ document.addEventListener("click", (e) => {
   } else if ("saveres" in ds) {
     const title = $("rTitle").value.trim();
     if (!title) { $("rTitle").focus(); return; }
-    state.customRes.push({ title, type: $("rType").value, subject: $("rSubj").value, src: $("rSrc").value.trim() || undefined, note: $("rNote").value.trim(), progress: 0 });
+    state.customRes.push({
+      id: "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      title,
+      type: $("rType").value,
+      subject: $("rSubj").value,
+      src: $("rSrc").value.trim() || undefined,
+      note: $("rNote").value.trim(),
+      progress: 0,
+    });
     save(); closeDrawer(); renderAll();
+  } else if (ds.delres) {
+    state.customRes = (state.customRes || []).filter((r) => String(r.id) !== String(ds.delres));
+    save();
+    renderAll();
   } else if (ds.day) {
     const d = +ds.day; if (d >= 1 && d <= TOTAL_DAYS) openDrawer({ mode: "day", d });
   } else if (ds.view) {

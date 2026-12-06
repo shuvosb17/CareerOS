@@ -239,11 +239,115 @@ function qCrumb(subj) {
   path.forEach((t, i) => bits.push(`<button class="q-cb ${i === path.length - 1 ? "cur" : ""}" data-q="node:${esc(t.id)}">${esc(t.name)}</button>`));
   return `<nav class="q-crumb" aria-label="Current location">${bits.join('<span class="sep">›</span>')}</nav>`;
 }
+function qResShelfSubj(subjId) {
+  return ["math", "eng", "it", "job"].includes(subjId) ? subjId : "all";
+}
+function qResPath(subjId, topicId) {
+  const subj = qbSubject(subjId);
+  const parts = [subj ? subj.name : "Exam"];
+  if (topicId) qbPath(topicId).forEach((t) => parts.push(t.name));
+  return parts.join(" › ");
+}
+function qResList(qSubj, qTopic) {
+  const list = Array.isArray(state.customRes) ? state.customRes : [];
+  return list.filter((r) => {
+    if (!r || !r.fromExam) return false;
+    if (qTopic) return r.qTopic === qTopic;
+    return r.qSubj === qSubj && !r.qTopic;
+  });
+}
+function qResCount(qSubj, qTopic) {
+  return qResList(qSubj, qTopic).length;
+}
+const Q_RES_SVG = `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M10.6 13.4a1 1 0 0 1 0-1.4l2.1-2.1a3 3 0 1 0-4.2-4.2L6.3 7.9a1 1 0 0 1-1.4-1.4l2.2-2.2a5 5 0 0 1 7.1 7.1l-2.1 2.1a1 1 0 0 1-1.5-.1zm2.8-2.8a1 1 0 0 1 0 1.4l-2.1 2.1a3 3 0 1 0 4.2 4.2l2.2-2.2a1 1 0 1 1 1.4 1.4l-2.2 2.2a5 5 0 0 1-7.1-7.1l2.1-2.1a1 1 0 0 1 1.5.1z"/></svg>`;
+function qResIcon(action, count) {
+  const n = count ? `<i>${count}</i>` : "";
+  return `<button type="button" class="q-res-btn" data-q="${esc(action)}" title="Resources" aria-label="Resources">${Q_RES_SVG}${n}</button>`;
+}
+
+function qResOpenDialog(qSubj, qTopic) {
+  const old = document.querySelector(".q-res-back");
+  if (old) old.remove();
+  if (!qSubj) return;
+  const topic = qTopic ? qbTopic(qTopic) : null;
+  const subj = qbSubject(qSubj);
+  const defaultTitle = topic ? topic.name : (subj ? subj.name : "Resource");
+  const path = qResPath(qSubj, qTopic || null);
+  const rows = qResList(qSubj, qTopic || null);
+  const listHtml = rows.length
+    ? `<ul class="q-res-list">${rows.map((r) => `<li>
+        <div><b>${esc(r.title)}</b><small>${esc(r.note || path)}</small></div>
+        <span class="q-res-acts">
+          ${r.src ? `<a href="${esc(r.src)}" target="_blank" rel="noopener">Open</a>` : ""}
+          <button type="button" data-res-del="${esc(r.id)}">Remove</button>
+        </span>
+      </li>`).join("")}</ul>`
+    : `<p class="q-res-empty">No Drive links here yet.</p>`;
+  const back = document.createElement("div");
+  back.className = "q-res-back";
+  back.innerHTML = `<form class="q-res-dlg" role="dialog" aria-label="Topic resources">
+    <h3>Resources</h3>
+    <p class="q-res-path">${esc(path)}</p>
+    ${listHtml}
+    <label>Name <input name="title" type="text" required maxlength="120" value="${esc(defaultTitle)}"></label>
+    <label>Google Drive link <input name="src" type="url" required placeholder="https://drive.google.com/…"></label>
+    <p class="q-res-err" hidden></p>
+    <div class="q-res-btns">
+      <button type="button" data-res-cancel>Cancel</button>
+      <button type="submit">Save to Shelf</button>
+    </div>
+  </form>`;
+  document.body.appendChild(back);
+  const form = back.querySelector("form");
+  const err = back.querySelector(".q-res-err");
+  const close = () => back.remove();
+  back.addEventListener("click", (e) => {
+    if (e.target === back || e.target.closest("[data-res-cancel]")) close();
+    const del = e.target.closest("[data-res-del]");
+    if (del) {
+      const id = del.getAttribute("data-res-del");
+      state.customRes = (state.customRes || []).filter((r) => String(r.id) !== String(id));
+      save();
+      close();
+      qResOpenDialog(qSubj, qTopic || null);
+      if (typeof renderAll === "function") renderAll();
+    }
+  });
+  back.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const title = form.title.value.trim();
+    const src = form.src.value.trim();
+    const fail = (msg) => { err.textContent = msg; err.hidden = false; };
+    if (!title) return fail("Write a name");
+    if (!/^https?:\/\//i.test(src)) return fail("Paste a full http(s) link");
+    if (!Array.isArray(state.customRes)) state.customRes = [];
+    state.customRes.push({
+      id: "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      title,
+      type: "pdf",
+      subject: qResShelfSubj(qSubj),
+      src,
+      note: path,
+      progress: 0,
+      fromExam: true,
+      qSubj,
+      qTopic: qTopic || null,
+    });
+    save();
+    close();
+    if (typeof renderAll === "function") renderAll();
+  });
+  form.src.focus();
+}
+
 function qNodeCard(t) {
   const s = qNodeStats(t), id = esc(t.id);
+  const nRes = qResCount(t.subjectId, t.id);
   return `<article class="q-ncard">
     <header>
       <button class="q-ntitle" data-q="node:${id}">${esc(t.name)}</button>
+      ${nRes ? qResIcon("resopen:" + id, nRes) : ""}
     </header>
     <div class="q-nbody">
       <div class="q-nprog"><b>${qPct(s.pct)}</b><small>${s.done}/${s.n} answered</small><div class="q-pbar"><i style="width:${Math.min(100, s.pct)}%"></i></div></div>
@@ -256,6 +360,7 @@ function qNodeCard(t) {
       <button class="btn sm" data-q="nodeq:${id}">All Questions</button>
       ${s.kids.length ? `<button class="btn sm ghost" data-q="nodesub:${id}">All Subtopics</button>` : ""}
       <button class="btn sm ghost" data-q="rand:${id}" ${s.n ? "" : "disabled"}>Random Quiz</button>
+      ${qResIcon("resopen:" + id, nRes)}
     </div>
   </article>`;
 }
@@ -389,6 +494,7 @@ function qTreeLibrary(subj, col) {
         <span class="eyebrow">${qPlural(s.n, "question")} ${qCountTag(node, s.n)} · ${qPlural(s.kids.length, "subtopic")} · ${qPct(s.pct)} answered${lastPct != null ? ` · Last ${lastPct}%` : ""}${bestPct != null ? ` · Best ${bestPct}%` : ""}</span>
         <div class="q-pbar wide"><i style="width:${Math.min(100, s.pct)}%"></i></div></div>
       <div class="q-subacts">
+        ${qResIcon("resopen:" + id, qResCount(node.subjectId, node.id))}
         <button class="btn sm ghost" data-q="rand:${id}" ${s.n ? "" : "disabled"}>Random Quiz</button>
         <button class="btn sm ghost" data-q="setnode:${id}" ${s.n ? "" : "disabled"}>Set up exam</button>
         <button class="btn sm ghost" data-q="fightopenscope:${id}" ${openCount ? "" : "disabled"}>Fight ${openCount ? openCount : ""} open</button>
@@ -401,6 +507,7 @@ function qTreeLibrary(subj, col) {
   } else {
     head = `<div class="q-subhead" style="--c:${col.c}">
       <div><h3>${esc(subj.name)}</h3><span class="eyebrow">${qPlural(kids.length, "topic")} · ${qPlural(qbSubjectQuestions(subj.id).length, "question")}</span></div>
+      <div class="q-subacts">${qResIcon("res", qResCount(subj.id, null))}</div>
     </div>`;
   }
   const body = tab === "q" && node
@@ -479,7 +586,8 @@ function qLibrary() {
   <div class="toolbar">
     <div class="seg">${tabs}</div>
     <button class="btn sm ghost" data-q="addsubj">+ Subject</button>
-    <div class="legend">
+    <div class="legend q-legend-res">
+      ${qResIcon("res", qui.nodeId ? qResCount(qui.subj, qui.nodeId) : qResCount(qui.subj, null))}
       <button class="btn sm" data-q="addq">Add questions</button>
       <button class="btn sm ghost" data-q="bank">Questions Management</button>
     </div>
@@ -1212,6 +1320,24 @@ document.addEventListener("click", (e) => {
       // Keep Progress filter in sync when switching subjects from the top bar.
       if (qui.etab === "progress") qui.progScope = parts[1] || "all";
       break;
+    case "res": {
+      const tid = qui.nodeId || null;
+      const sid = tid ? ((qbTopic(tid) || {}).subjectId || qui.subj) : qui.subj;
+      if (!sid) break;
+      qResOpenDialog(sid, tid);
+      return;
+    }
+    case "resopen": {
+      const tid = parts[1] || null;
+      if (tid) {
+        const tp = qbTopic(tid);
+        if (!tp) break;
+        qResOpenDialog(tp.subjectId, tp.id);
+      } else if (qui.subj) {
+        qResOpenDialog(qui.subj, null);
+      }
+      return;
+    }
     case "node": {
       const tp = parts[1] ? qbTopic(parts[1]) : null;
       qui.nodeId = tp ? tp.id : null; qui.qpage = 0;

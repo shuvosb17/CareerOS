@@ -210,13 +210,5 @@ function buildPlan() {
   return plan;
 }
 
-const RESOURCES = [
-  { title: "200 Days Routine (June 2026)", type: "pdf", subject: "all", src: "../200_Days_Rutine-June2026_52.pdf", note: "Official topic sequence reference", progress: 0 },
-  { title: "BCS Ultimate Preparation Guide", type: "pdf", subject: "all", src: "../BCS_Ultimate_Preparation_Guide.pdf", note: "Strategy & syllabus overview", progress: 0 },
-  { title: "Khairul's Basic Math", type: "book", subject: "math", note: "Arithmetic core", progress: 0 },
-  { title: "Class 9–10 General Math (NCTB)", type: "book", subject: "math", note: "Algebra & geometry fundamentals", progress: 0 },
-  { title: "Wren & Martin — High School Grammar", type: "book", subject: "eng", note: "Grammar rules + exercises", progress: 0 },
-  { title: "Saifur's Vocabulary", type: "book", subject: "eng", note: "Words A–Z, synonyms & antonyms", progress: 0 },
-  { title: "Professor's BCS English Literature", type: "book", subject: "eng", note: "Periods, writers, quotations", progress: 0 },
-  { title: "Compact IT Job Solution (Preliminary)", type: "book", subject: "it", note: "Theory + practice MCQ, model tests and past papers, pp. 2–988", progress: 0 },
-];
+// Built-in demo books cleared. Resources now come from Exam Drive links (and manual adds).
+const RESOURCES = [];
