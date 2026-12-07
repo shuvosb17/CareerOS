@@ -646,6 +646,30 @@
     setMeta({ itSubjV: IT_SUBJ_V });
   }
 
+  // Math > পাটিগণিত / বীজগণিত / জ্যামিতি chapter tree. Seeded topics have stable "mkb-" ids, so every
+  // device upserts the same rows and nothing is duplicated.
+  async function seedMathKBIfNeeded(m) {
+    const MATH_KB_V = 1;
+    if ((m && m.mathKbV >= MATH_KB_V) || typeof qbSeedMathKB !== "function") return;
+    const bank = getQb();
+    if (!bank) return;
+    qbSeedMathKB(bank);
+    bank.v = Math.max(Number(bank.v) || 0, 11);
+    try { localStorage.setItem("bcs-qbank", JSON.stringify(bank)); } catch (e) { /* cache full */ }
+    const seeded = (bank.topics || []).filter((t) => t && String(t.id).indexOf("mkb-") === 0);
+    const ws = Sync.workspaceId;
+    const rows = dedupBy(seeded.map((t) => mapTopicRow(ws, t)), (r) => r.id);
+    if (rows.length) {
+      try {
+        await upsertChunks("topics", rows, "workspace_id,id");
+      } catch (e) {
+        if (e && e.code === "23503") await pushFullBank();
+        else throw e;
+      }
+    }
+    setMeta({ mathKbV: MATH_KB_V });
+  }
+
   async function syncOnBoot() {
     const m = meta();
     const ws = Sync.workspaceId;
@@ -694,6 +718,7 @@
       await seedJobITIfNeeded(m);
       await seedCompFundIfNeeded(m);
       await seedSubjectITIfNeeded(m);
+      await seedMathKBIfNeeded(m);
 
       if (cloud.ledger && applyLedgerFromCloud(cloud.ledger)) {
         /* cloud ledger is current */
@@ -721,6 +746,7 @@
         await seedJobITIfNeeded(m);
         await seedCompFundIfNeeded(m);
         await seedSubjectITIfNeeded(m);
+        await seedMathKBIfNeeded(m);
         setMeta({ syncV: SYNC_SCHEMA_V });
         Sync._lastPullAt = Date.now();
         Sync._lastFp = fingerprint();
@@ -734,6 +760,7 @@
     await seedJobITIfNeeded(m);
     await seedCompFundIfNeeded(m);
     await seedSubjectITIfNeeded(m);
+    await seedMathKBIfNeeded(m);
     if (cloud.ledger) {
       if (!applyLedgerFromCloud(cloud.ledger)) await upsertFreshLedger();
     }
@@ -1130,6 +1157,7 @@
       await seedJobITIfNeeded(meta());
       await seedCompFundIfNeeded(meta());
       await seedSubjectITIfNeeded(meta());
+      await seedMathKBIfNeeded(meta());
       if (cloud.ledger) {
         if (!applyLedgerFromCloud(cloud.ledger)) await upsertFreshLedger();
       }

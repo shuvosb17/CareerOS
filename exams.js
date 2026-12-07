@@ -130,7 +130,7 @@ function qbDupKey(q) {
 
 function qbDefault() {
   return {
-    v: 10,
+    v: 11,
     subjects: [
       { id: "math", name: "Math" },
       { id: "eng", name: "English" },
@@ -223,6 +223,47 @@ function qbSeedSubjectIT(d) {
     } else {
       ex.order = i;
     }
+  });
+  return added;
+}
+
+// Idempotent. Seeds Math > পাটিগণিত / বীজগণিত / জ্যামিতি > chapters > sections from MATH_KB_TREE.
+// Existing topics with the same (or alias) name are reused; nothing is renamed or deleted.
+// New topics get deterministic ids ("mkb-...") so several devices seeding the same tree never duplicate it.
+function qbSeedMathKB(d) {
+  if (typeof MATH_KB_TREE === "undefined") return [];
+  const math = d.subjects.find((s) => s.id === "math" || String(s.name).trim().toLowerCase() === "math");
+  if (!math) return [];
+  const sid = math.id;
+  const added = [];
+  const flat = (s) => qbNorm(s).replace(/\s+/g, "");
+  const hasPid = (t) => !!(t.parentId && d.topics.some((x) => x.id === t.parentId));
+  const kidsOf = (pid) => d.topics.filter((t) => t.subjectId === sid && (pid ? t.parentId === pid : !hasPid(t)));
+  const ensure = (name, aliases, pid, id, order) => {
+    const keys = [name].concat(aliases || []).map(flat);
+    let t = kidsOf(pid).find((x) => keys.includes(flat(x.name)));
+    if (!t) {
+      t = d.topics.find((x) => x.id === id);
+      if (t && (t.subjectId !== sid || (t.parentId || null) !== (pid || null))) t = null;
+    }
+    if (!t) {
+      t = { id, subjectId: sid, name, parentId: pid || null, order };
+      d.topics.push(t);
+      added.push(t);
+    }
+    return t;
+  };
+  const rootMax = kidsOf(null).reduce((m, t) => Math.max(m, Number.isFinite(+t.order) ? +t.order : -1), -1);
+  MATH_KB_TREE.forEach((g, gi) => {
+    const gid = "mkb-" + gi;
+    const root = ensure(g.name, g.aliases, null, gid, rootMax + 1 + gi);
+    g.chapters.forEach((ch, ci) => {
+      const cid = gid + "-" + ci;
+      const cnode = ensure(ch.name, null, root.id, cid, ci);
+      (ch.sections || []).forEach((sec, si) => {
+        ensure(sec, null, cnode.id, cid + "-" + si, si);
+      });
+    });
   });
   return added;
 }
@@ -483,6 +524,10 @@ const qb = (() => {
         qbSeedSubjectIT(d);
         d.v = 10;
       }
+      if (!(raw.v >= 11)) {
+        qbSeedMathKB(d);
+        d.v = 11;
+      }
       // Recover attempts from the dedicated backup if the main bank lost them.
       d.attempts = qbMergeAttempts(d.attempts, qbReadAttemptBackup());
       return d;
@@ -493,6 +538,7 @@ const qb = (() => {
   qbSeedJobIT(fresh);
   qbReplaceCompFundV9(fresh);
   qbSeedSubjectIT(fresh);
+  qbSeedMathKB(fresh);
   fresh.attempts = qbMergeAttempts(fresh.attempts, qbReadAttemptBackup());
   return fresh;
 })();
