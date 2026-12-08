@@ -472,17 +472,62 @@
 
   /* ---------------- paint / shell ---------------- */
   const FOLD = { anim: null, mode: "idle", drag: null, hover: null, underKey: "", cleanupT: null };
+  let lastPaintHtml = "";
+  let lastPaintIso = "";
+  let lastBookW = 0;
+
+  function cadTyping() {
+    const ae = document.activeElement;
+    if (!ae) return false;
+    const root = document.getElementById("view-cadence");
+    return !!(root && root.contains(ae) && /INPUT|TEXTAREA|SELECT/.test(ae.tagName));
+  }
+
+  function captureCadFocus(root) {
+    const ae = document.activeElement;
+    if (!ae || !root.contains(ae) || !/INPUT|TEXTAREA|SELECT/.test(ae.tagName)) return null;
+    let key = null;
+    if (ae.classList.contains("cad-title-input")) key = "title";
+    else if (ae.closest(".cad-for-custom")) key = "custom";
+    else if (ae.hasAttribute("data-cad-at")) key = "at:" + ae.getAttribute("data-cad-at");
+    else return null;
+    return {
+      key,
+      value: ae.value,
+      start: typeof ae.selectionStart === "number" ? ae.selectionStart : null,
+      end: typeof ae.selectionEnd === "number" ? ae.selectionEnd : null,
+    };
+  }
+
+  function restoreCadFocus(root, snap, draft) {
+    if (!snap && draft == null) return;
+    let el = null;
+    const key = snap ? snap.key : "title";
+    if (key === "title") el = root.querySelector(".cad-title-input");
+    else if (key === "custom") el = root.querySelector(".cad-for-custom input");
+    else if (key && key.indexOf("at:") === 0) el = root.querySelector('[data-cad-at="' + CSS.escape(key.slice(3)) + '"]');
+    if (!el) return;
+    if (key === "title" && typeof draft === "string") el.value = draft;
+    else if (snap && typeof snap.value === "string" && key !== "title") el.value = snap.value;
+    else if (snap && typeof snap.value === "string" && key === "title" && draft == null) el.value = snap.value;
+    try {
+      el.focus({ preventScroll: true });
+      if (snap && snap.start != null && typeof el.setSelectionRange === "function") {
+        el.setSelectionRange(snap.start, snap.end != null ? snap.end : snap.start);
+      }
+    } catch (e) { /* ignore */ }
+  }
 
   function paint(iso, opts) {
     const root = document.getElementById("view-cadence");
     if (!root) return;
     if (typeof ui !== "undefined" && ui.view && ui.view !== "cadence" && root.dataset.ready) return;
     if (FOLD.anim || FOLD.drag) return; // never tear down a live curl
+    const soft = !!(opts && opts.soft);
     const subs = cadSubjects();
     if (!cadUi.sub || !subs.some((s) => s.id === cadUi.sub)) cadUi.sub = subs[0] ? subs[0].id : null;
     const day = dayModel(iso);
-    root.dataset.ready = "1";
-    root.innerHTML = `
+    const html = `
 <div class="cad-book" id="cadBook">
   <section class="cad-left-under" id="cadLeftUnder" aria-hidden="true">
     <div id="cadLeftUnderContent" inert style="height:100%"></div>
@@ -509,6 +554,20 @@
   </div>
   <canvas class="cad-curl-fx" id="cadCurlFx" aria-hidden="true"></canvas>
 </div>`;
+    // Soft / background paints: leave the live DOM alone when nothing changed.
+    if (soft && root.dataset.ready && lastPaintHtml === html && lastPaintIso === iso && els && els.book) {
+      if (opts && typeof opts.draft === "string") {
+        const inp = root.querySelector(".cad-title-input");
+        if (inp && document.activeElement !== inp) inp.value = opts.draft;
+      }
+      return;
+    }
+    const scrollY = soft ? window.scrollY : 0;
+    const focusSnap = soft ? captureCadFocus(root) : null;
+    root.dataset.ready = "1";
+    root.innerHTML = html;
+    lastPaintHtml = html;
+    lastPaintIso = iso;
     els = {
       root,
       book: root.querySelector("#cadBook"),
@@ -531,6 +590,7 @@
     FOLD.hover = null;
     resetCurl();
     resizeCanvas();
+    lastBookW = els.book ? els.book.offsetWidth : 0;
     const inp = root.querySelector(".cad-title-input");
     if (inp) {
       if (opts && typeof opts.draft === "string") inp.value = opts.draft;
@@ -545,12 +605,56 @@
     els.book.addEventListener("pointermove", onBookMove);
     els.book.addEventListener("pointerleave", onBookLeave);
     els.book.addEventListener("pointerdown", onBookDown);
+    if (soft) {
+      restoreCadFocus(root, focusSnap, opts && typeof opts.draft === "string" ? opts.draft : null);
+      if (scrollY) window.scrollTo(0, scrollY);
+    }
   }
 
   function draftValue() {
     const root = document.getElementById("view-cadence");
     const inp = root && root.querySelector(".cad-title-input");
     return inp ? inp.value : "";
+  }
+
+  // Move only the red "now" line each minute. Full soft paint only on date rollover.
+  function tickNow() {
+    if (typeof ui !== "undefined" && ui.view !== "cadence") return;
+    if (FOLD.anim || FOLD.drag || FOLD.hover) return;
+    if (document.querySelector(".cad-edit-back")) return;
+    const iso = viewIso();
+    if (!isToday(iso)) return;
+    const today = todayIso();
+    if (iso !== today) {
+      if (cadTyping()) return;
+      cadUi.date = today;
+      paint(today, { soft: true, draft: draftValue() });
+      return;
+    }
+    const root = document.getElementById("view-cadence");
+    if (!root || !root.dataset.ready) return;
+    const n = nowM();
+    const tracks = [
+      { base: 0, el: root.querySelector("#cadLeftBase .cad-track") },
+      { base: 720, el: root.querySelector("#cadRightContent .cad-track") },
+    ];
+    tracks.forEach(({ base, el }) => {
+      if (!el) return;
+      let nowEl = el.querySelector(":scope > .cad-now");
+      if (n >= base && n < base + 720) {
+        const top = ((n - base) / 720) * 100 + "%";
+        if (nowEl) nowEl.style.top = top;
+        else {
+          nowEl = document.createElement("div");
+          nowEl.className = "cad-now";
+          nowEl.style.top = top;
+          nowEl.innerHTML = "<b>now</b>";
+          el.appendChild(nowEl);
+        }
+      } else if (nowEl) {
+        nowEl.remove();
+      }
+    });
   }
 
   /* ---------------- fold geometry (perpendicular-bisector curl) ---------------- */
@@ -1239,21 +1343,34 @@
   window.addEventListener("resize", () => {
     if (typeof ui !== "undefined" && ui.view === "cadence" && !FOLD.anim && !FOLD.drag) {
       clearTimeout(rz);
-      rz = setTimeout(() => paint(viewIso(), { draft: draftValue() }), 180);
+      rz = setTimeout(() => {
+        if (FOLD.anim || FOLD.drag) return;
+        const w = els && els.book ? els.book.offsetWidth : 0;
+        // Phone keyboard / address bar only change height — keep the DOM, resize the canvas.
+        if (w && lastBookW && Math.abs(w - lastBookW) < 2) {
+          resizeCanvas();
+          return;
+        }
+        if (cadTyping()) {
+          resizeCanvas();
+          lastBookW = w || lastBookW;
+          return;
+        }
+        lastBookW = w;
+        paint(viewIso(), { soft: true, draft: draftValue() });
+      }, 180);
     }
   });
 
   setInterval(() => {
-    if (typeof ui !== "undefined" && ui.view === "cadence" && !FOLD.anim && !FOLD.drag && !FOLD.hover && isToday(viewIso())) {
-      paint(viewIso(), { draft: draftValue() });
-    }
+    if (typeof ui !== "undefined" && ui.view === "cadence") tickNow();
   }, 60000);
 
   function renderCadence() {
     const root = document.getElementById("view-cadence");
     if (!root) return;
     if (typeof ui !== "undefined" && ui.view && ui.view !== "cadence" && root.dataset.ready) return;
-    paint(viewIso(), { draft: draftValue() });
+    paint(viewIso(), { soft: true, draft: draftValue() });
   }
 
   global.renderCadence = renderCadence;
