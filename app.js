@@ -91,39 +91,46 @@ const TASKS_OLD = {
   mock: [["Timed model test", 60], ["Check the answers", 20], ["Analyse every mistake", 20]],
 };
 const TASKS = {
-  study: {
-    math: [["Learn the concept & formulas", 40], ["Review every mistake", 15], [JSR, 20], [MCQ, 45]],
-    eng: [["Read the rules / word list", 35], ["Add errors to the log", 10], [JSR, 20], [MCQ, 35]],
-  },
   rev: [["Re-read this week's notes", 40], ["Weekly quiz — 25 questions", 30], ["Rate your confidence", 5], [MCQ, 20]],
   final: [["Revise notes & formulas", 50], ["Solve mixed MCQs", 50], ["Fix weak points", 20], [MCQ, 20]],
   mock: [["Timed model test", 60], ["Check the answers", 20], ["Analyse every mistake", 20], [MCQ, 20]],
 };
 const itPages = (t) => (t.from === t.to ? `page ${t.from}` : `pages ${t.from}–${t.to}`);
-function itTasks(t, useNew) {
-  if (!useNew) {
-    switch (t.kind) {
-      case "mcq": return [[`Solve the practice MCQs, ${itPages(t)}`, 55], ["Review every mistake", 25], ["Note weak points & acronyms", 10], [JSR, 20]];
-      case "mt": return [[`Sit ${t.name} against the clock (${itPages(t)})`, 60], [`Check it with the Model Test Answer key (p. ${IT_MODEL_ANSWERS})`, 20], ["Analyse every mistake", 20]];
-      case "pyq": return [[`Solve the past papers, ${itPages(t)}`, 60], ["Check the answers", 15], ["Log the questions you missed", 15], [JSR, 20]];
-      case "rev": return TASKS_OLD.rev;
-      default: return [[`Read ${itPages(t)}`, 45], ["Note key points & acronyms", 20], ["Solve MCQs on it", 25], [JSR, 20]];
-    }
-  }
+// Day's sections/topics become the checklist; Solve MCQs is always last.
+function sectionTasks(items, mcqMins = 45) {
+  const n = Math.max(1, items.length);
+  const per = Math.max(15, Math.floor(75 / n));
+  return [...items.map((s) => [s, per]), [MCQ, mcqMins]];
+}
+function itTasksOld(t) {
   switch (t.kind) {
-    case "mcq": return [["Review every mistake", 25], ["Note weak points & acronyms", 10], [JSR, 20], [`Solve the practice MCQs, ${itPages(t)}`, 55]];
-    case "mt": return [[`Sit ${t.name} against the clock (${itPages(t)})`, 60], [`Check it with the Model Test Answer key (p. ${IT_MODEL_ANSWERS})`, 20], ["Analyse every mistake", 20], [MCQ, 20]];
-    case "pyq": return [[`Solve the past papers, ${itPages(t)}`, 60], ["Check the answers", 15], ["Log the questions you missed", 15], [JSR, 20], [MCQ, 20]];
-    case "rev": return TASKS.rev;
-    default: return [[`Read ${itPages(t)}`, 45], ["Note key points & acronyms", 20], [JSR, 20], [MCQ, 25]];
+    case "mcq": return [[`Solve the practice MCQs, ${itPages(t)}`, 55], ["Review every mistake", 25], ["Note weak points & acronyms", 10], [JSR, 20]];
+    case "mt": return [[`Sit ${t.name} against the clock (${itPages(t)})`, 60], [`Check it with the Model Test Answer key (p. ${IT_MODEL_ANSWERS})`, 20], ["Analyse every mistake", 20]];
+    case "pyq": return [[`Solve the past papers, ${itPages(t)}`, 60], ["Check the answers", 15], ["Log the questions you missed", 15], [JSR, 20]];
+    case "rev": return TASKS_OLD.rev;
+    default: return [[`Read ${itPages(t)}`, 45], ["Note key points & acronyms", 20], ["Solve MCQs on it", 25], [JSR, 20]];
   }
 }
 function tasksFor(d, subj) {
   const p = PLAN[d];
-  const useNew = d >= NEW_TASKS_FROM;
-  if (subj === "it") return itTasks(p.it, useNew);
-  const pack = useNew ? TASKS : TASKS_OLD;
-  return p.type === "study" ? pack.study[subj] : pack[p.type];
+  const t = p[subj];
+  if (d < NEW_TASKS_FROM) {
+    if (subj === "it") return itTasksOld(t);
+    return p.type === "study" ? TASKS_OLD.study[subj] : TASKS_OLD[p.type];
+  }
+  const items = (t.sections && t.sections.length) ? t.sections
+    : (t.topics && t.topics.length) ? t.topics
+    : null;
+  if (items) return sectionTasks(items, p.type === "study" ? 45 : 20);
+  if (subj === "it") {
+    switch (t.kind) {
+      case "mt": return [[`Sit ${t.name} against the clock (${itPages(t)})`, 60], [`Check it with the Model Test Answer key (p. ${IT_MODEL_ANSWERS})`, 20], ["Analyse every mistake", 20], [MCQ, 20]];
+      case "pyq": return [[`Solve the past papers, ${itPages(t)}`, 60], ["Check the answers", 15], ["Log the questions you missed", 15], [MCQ, 20]];
+      default: return [[`Read ${itPages(t)}`, 45], ["Note key points & acronyms", 20], [MCQ, 25]];
+    }
+  }
+  if (p.type === "study") return [[t.name, 40], [MCQ, 45]];
+  return TASKS[p.type] || [[t.name, 40], [MCQ, 20]];
 }
 
 function isChecked(d, subj, i) {
@@ -568,14 +575,13 @@ function laneCol(d, subj, clock) {
   const sub = subj === "it" && p.type === "study" ? `${KIND[t.kind]} · ${itPages(t)} · part ${t.part} of ${t.of}`
     : subj === "it" && t.from ? `${t.area} · ${itPages(t)}`
     : p.type === "study" ? `${t.area} · part ${t.part} of ${t.of}` : t.area;
-  const detail = (t.sections && t.sections.length) ? t.sections : (t.topics || null);
+  // Sections/topics are ticked in the todo list, so they are not repeated as a bullet list.
   return `
   <section class="lane-col" style="--c:${S.c};--on:${S.on}">
     <div class="lane-tag"><span class="chip">${S.letter}</span>${S.label}</div>
     ${clock ? clockHTML(subj) : ""}
     <h3 class="topic">${esc(t.name)}</h3>
     <p class="meta">${esc(sub)}</p>
-    ${detail ? `<ul class="revlist">${detail.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
     ${t.ref ? `<p class="ref">Read <b>${esc(t.ref)}</b></p>` : ""}
     <ul class="todo">
       ${list.map(([txt, m], i) => `<li><button class="${isChecked(d, subj, i) ? "on" : ""}" data-check="${d}|${subj}|${i}"><span class="bx"><svg viewBox="0 0 30 30"><path d="M6 17l7 7L25 5"/></svg></span><span class="txt">${esc(txt)}</span><span class="m">${m}′</span></button></li>`).join("")}
