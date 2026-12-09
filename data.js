@@ -14,10 +14,9 @@ const PHASES = [
 ];
 
 const REFS = {
-  Arithmetic: "Khairul's Basic Math",
-  Algebra: "Class 9–10 General Math + Khairul's",
-  Geometry: "Class 9–10 General Math",
-  "Mental Ability": "BCS Mental Ability (Professor's)",
+  "পাটিগণিত": "Khairul's Basic Math",
+  "বীজগণিত": "Khairul's Basic Math",
+  "জ্যামিতি": "Khairul's Basic Math",
   Grammar: "Wren & Martin + Professor's BCS English",
   Vocabulary: "Saifur's Vocabulary",
   Literature: "Professor's BCS English Literature",
@@ -52,89 +51,49 @@ const scaleUnits = (units) => {
   return units.map((u, i) => ({ ...u, days: d[i] }));
 };
 
-// The base lists below were written for a 146-study-day routine. They are scaled to STUDY_DAYS further down.
-const MATH_BASE = [
-  { area: "Arithmetic", name: "Number System & Real Numbers", days: 5 },
-  { area: "Arithmetic", name: "Divisibility, LCM & HCF", days: 4 },
-  { area: "Arithmetic", name: "Fractions, Decimals & Simplification", days: 4 },
-  { area: "Arithmetic", name: "Square/Cube Roots & Surds", days: 3 },
-  { area: "Arithmetic", name: "Percentage", days: 6 },
-  { area: "Arithmetic", name: "Profit & Loss", days: 6 },
-  { area: "Arithmetic", name: "Simple & Compound Interest", days: 5 },
-  { area: "Arithmetic", name: "Ratio, Proportion & Partnership", days: 5 },
-  { area: "Arithmetic", name: "Average & Ages", days: 4 },
-  { area: "Arithmetic", name: "Time & Work, Pipes & Cisterns", days: 5 },
-  { area: "Arithmetic", name: "Speed, Distance, Trains & Boats", days: 7 },
-  { area: "Arithmetic", name: "Mixture & Alligation", days: 4 },
-  { area: "Algebra", name: "Algebraic Formulas & Identities", days: 5 },
-  { area: "Algebra", name: "Polynomial Factorization", days: 4 },
-  { area: "Algebra", name: "Linear & Simultaneous Equations", days: 5 },
-  { area: "Algebra", name: "Quadratic Equations", days: 4 },
-  { area: "Algebra", name: "Inequalities", days: 3 },
-  { area: "Algebra", name: "Indices & Logarithms", days: 6 },
-  { area: "Algebra", name: "AP & GP Series", days: 5 },
-  { area: "Algebra", name: "Sets & Venn Diagrams", days: 4 },
-  { area: "Algebra", name: "Permutation & Combination", days: 6 },
-  { area: "Algebra", name: "Probability", days: 5 },
-  { area: "Algebra", name: "Statistics (Mean, Median, Mode)", days: 5 },
-  { area: "Geometry", name: "Lines, Angles & Circles", days: 5 },
-  { area: "Geometry", name: "Triangles & Quadrilaterals", days: 6 },
-  { area: "Geometry", name: "Pythagoras & Polygons", days: 4 },
-  { area: "Geometry", name: "Trigonometry Basics", days: 5 },
-  { area: "Geometry", name: "Mensuration — 2D", days: 4 },
-  { area: "Geometry", name: "Mensuration — 3D", days: 4 },
-  { area: "Mental Ability", name: "Number Series & Numerical Reasoning", days: 4 },
-  { area: "Mental Ability", name: "Calendar, Clock & Mixed Problems", days: 4 },
-];
+// Math: one unit per Khairul's Basic Math chapter (MATH_KB_TREE), weighted by section count.
+const MATH_BASE = MATH_KB_TREE.flatMap((g) => g.chapters.map((ch) => ({
+  area: g.name,
+  name: ch.name,
+  sections: ch.sections || [],
+  days: Math.max(2, (ch.sections || []).length || 2),
+})));
 
-const ENG_BASE = [
-  { area: "Grammar", name: "Parts of Speech Overview", days: 3 },
-  { area: "Grammar", name: "Noun, Number & Gender", days: 4 },
-  { area: "Grammar", name: "Pronoun", days: 3 },
-  { area: "Grammar", name: "Articles & Determiners", days: 4 },
-  { area: "Vocabulary", name: "Words A–H (Meaning, Synonym, Antonym)", days: 8 },
-  { area: "Grammar", name: "Adjective & Degree", days: 4 },
-  { area: "Grammar", name: "Adverb", days: 3 },
-  { area: "Grammar", name: "Verb: Finite & Non-finite", days: 5 },
-  { area: "Grammar", name: "Tense", days: 6 },
-  { area: "Grammar", name: "Subject–Verb Agreement", days: 4 },
-  { area: "Vocabulary", name: "Words I–Q (Meaning, Synonym, Antonym)", days: 8 },
-  { area: "Grammar", name: "Modals & Phrasal Verbs", days: 5 },
-  { area: "Grammar", name: "Preposition", days: 6 },
-  { area: "Grammar", name: "Conjunction & Interjection", days: 3 },
-  { area: "Grammar", name: "Clauses (Noun, Adjective, Adverb)", days: 5 },
-  { area: "Grammar", name: "Conditionals", days: 4 },
-  { area: "Vocabulary", name: "Words R–Z (Meaning, Synonym, Antonym)", days: 8 },
-  { area: "Grammar", name: "Sentence Types & Transformation", days: 5 },
-  { area: "Grammar", name: "Voice", days: 4 },
-  { area: "Grammar", name: "Narration", days: 4 },
-  { area: "Grammar", name: "Sentence Correction", days: 6 },
-  { area: "Vocabulary", name: "Idioms & Phrases", days: 6 },
-  { area: "Vocabulary", name: "Synonyms & Antonyms (Mixed)", days: 3 },
-  { area: "Vocabulary", name: "Spelling & One-word Substitution", days: 3 },
-  { area: "Literature", name: "Periods, Old & Middle English", days: 3 },
-  { area: "Literature", name: "Renaissance & Shakespeare", days: 5 },
-  { area: "Literature", name: "Neoclassical Period", days: 3 },
-  { area: "Literature", name: "Romantic Period", days: 4 },
-  { area: "Literature", name: "Victorian Period", days: 4 },
-  { area: "Literature", name: "Modern Period", days: 4 },
-  { area: "Literature", name: "World Literature", days: 4 },
-  { area: "Literature", name: "Literary Terms", days: 3 },
-  { area: "Literature", name: "Quotations & Characters", days: 2 },
-];
+// English: ENG_TREE keeps every prior topic and adds BCS subtopics for each day.
+const ENG_BASE = ENG_TREE;
 
-const FINAL_MATH = ["Arithmetic", "Algebra", "Geometry & Mensuration", "Mental Ability & Mixed"];
+const FINAL_MATH = ["পাটিগণিত", "বীজগণিত", "জ্যামিতি", "Mixed + past BCS"];
 const FINAL_ENG = ["Grammar I (Parts of speech → Tense)", "Grammar II (Clauses → Correction)", "Vocabulary & Idioms", "Literature"];
 
-function expandUnits(units) {
+// One slot per study day inside a unit. Sections for that day are a slice of the unit's list.
+// Empty slices (more days than sections) repeat the nearest section as a practice day.
+function expandSectionUnits(units) {
   const slots = [];
   units.forEach((u, ui) => {
-    for (let p = 1; p <= u.days; p++) slots.push({ unit: ui, name: u.name, area: u.area, part: p, of: u.days, ref: REFS[u.area] });
+    const secs = u.sections || [];
+    const n = secs.length;
+    for (let j = 0; j < u.days; j++) {
+      let daySecs = [];
+      if (n) {
+        const a = Math.floor((j * n) / u.days);
+        const b = Math.floor(((j + 1) * n) / u.days);
+        daySecs = secs.slice(a, b);
+        if (!daySecs.length) daySecs = [secs[Math.min(a, n - 1)]];
+      }
+      slots.push({
+        unit: ui, name: u.name, area: u.area, part: j + 1, of: u.days,
+        ref: REFS[u.area], sections: daySecs,
+      });
+    }
   });
   return slots;
 }
 
-const MATH_UNITS = scaleUnits(MATH_BASE);
+const MATH_UNITS = (() => {
+  const weights = MATH_BASE.map((u) => Math.max(2, (u.sections || []).length || 2));
+  const d = allocateDays(weights, STUDY_DAYS);
+  return MATH_BASE.map((u, i) => ({ ...u, days: d[i] }));
+})();
 const ENG_UNITS = scaleUnits(ENG_BASE);
 
 // IT units: the book's chapters in order. A chapter under 5 pages joins the one before it
@@ -147,7 +106,7 @@ const IT_UNITS = (() => {
     else units.push({ chapters: [ch], from: ch.from, to: ch.to, pages: ch.pages, area: ch.area });
   });
   const d = allocateDays(units.map((u) => u.pages), STUDY_DAYS);
-  return units.map((u, i) => ({ ...u, name: u.chapters.map((c) => c.short).join(" + "), days: d[i] }));
+  return units.map((u, i) => ({ ...u, name: u.chapters.map((c) => c.name).join(" + "), days: d[i] }));
 })();
 
 // One slot per study day: the pages that day covers, split evenly inside its unit.
@@ -160,9 +119,14 @@ function expandItUnits() {
       const touched = IT_CHAPTERS.filter((c) => c.from <= to && c.to >= from);
       let mcq = 0, theory = 0;
       touched.forEach((c) => { const n = Math.min(c.to, to) - Math.max(c.from, from) + 1; if (c.kind === "mcq") mcq += n; else theory += n; });
-      const names = touched.map((c) => c.short);
+      const names = touched.map((c) => c.name);
+      const sections = touched.map((c) => {
+        const a = Math.max(c.from, from), b = Math.min(c.to, to);
+        return `${c.name} · ${a === b ? `p. ${a}` : `pp. ${a}–${b}`}`;
+      });
+      const title = names.length > 1 ? `${names[0]} + ${names.length - 1} more` : (names[0] || u.name);
       slots.push({
-        unit: ui, name: names.length > 2 ? `${names[0]} + ${names[1]} …` : names.join(" + "), chapters: names,
+        unit: ui, name: title, chapters: names, sections,
         area: u.area, from, to, kind: mcq > theory ? "mcq" : "theory", part: j + 1, of: u.days, ref: IT_BOOK,
       });
     }
@@ -171,8 +135,8 @@ function expandItUnits() {
 }
 
 function buildPlan() {
-  const m = expandUnits(MATH_UNITS);
-  const e = expandUnits(ENG_UNITS);
+  const m = expandSectionUnits(MATH_UNITS);
+  const e = expandSectionUnits(ENG_UNITS);
   const t = expandItUnits();
   const plan = [null];
   let mi = 0, ei = 0, ti = 0, fk = 0, pk = 0;

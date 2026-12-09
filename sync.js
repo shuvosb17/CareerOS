@@ -248,6 +248,7 @@
       l: {
         v: st.v, checks: st.checks, over: st.over, notes: st.notes, conf: st.conf,
         resProg: st.resProg, customRes: st.customRes, shelfReset: st.shelfReset || 0,
+        mathPlanV: st.mathPlanV || 0,
         sessions: st.sessions, time: st.time, recovery: st.recovery, cad: st.cad,
       },
     });
@@ -396,6 +397,7 @@
       resProg: d.resProg || {},
       customRes: Array.isArray(d.customRes) ? d.customRes : [],
       shelfReset: d.shelfReset || st.shelfReset || 0,
+      mathPlanV: d.mathPlanV || st.mathPlanV || 0,
       sessions: d.sessions || {},
       time: d.time || {},
       recovery: d.recovery || { dailyMins: 45, mode: "deadline", deferred: {} },
@@ -405,6 +407,10 @@
     if (!st.shelfReset) {
       st.customRes = (st.customRes || []).filter((r) => r && r.fromExam);
       st.shelfReset = 1;
+    }
+    if (!st.mathPlanV) {
+      Object.keys(st.conf || {}).forEach((k) => { if (k.startsWith("math-")) delete st.conf[k]; });
+      st.mathPlanV = 1;
     }
     try {
       const copy = Object.assign({}, st);
@@ -431,6 +437,7 @@
       resProg: st.resProg,
       customRes: st.customRes,
       shelfReset: st.shelfReset || 0,
+      mathPlanV: st.mathPlanV || 0,
       sessions: st.sessions,
       time: st.time,
       recovery: st.recovery,
