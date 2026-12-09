@@ -204,16 +204,17 @@ h1.title em { font-style: italic; font-weight: 400; color: var(--red); letter-sp
 .lane-tag { display: flex; align-items: center; gap: 10px; font: 500 11px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--c); }
 .lane-tag .chip { width: 24px; height: 24px; display: grid; place-items: center; background: var(--c); color: var(--on); font-size: 12px; letter-spacing: 0; }
 .lane-tag .mins { margin-left: auto; color: var(--ink-3); }
-.clock { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin: 14px 0 4px; padding: 10px 0; border-top: 1px solid var(--rule, var(--ink-3)); border-bottom: 1px solid var(--rule, var(--ink-3)); font-family: var(--mono); }
-.clock .btn { min-width: 56px; }
-.clock.run > .btn:first-child { background: var(--c); color: var(--on); border-color: var(--c); }
+.clock { display: flex; flex-direction: column; gap: 0; margin: 14px 0 4px; padding: 10px 0; border-top: 1px solid var(--rule, var(--ink-3)); border-bottom: 1px solid var(--rule, var(--ink-3)); font-family: var(--mono); }
+.ck-main { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px 12px; width: 100%; min-width: 0; }
+.clock .btn { min-width: 56px; flex-shrink: 0; }
+.clock.run .ck-main > .btn:first-child { background: var(--c); color: var(--on); border-color: var(--c); }
 .clock small { display: block; font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); margin-top: 2px; }
-.clock b { font-weight: 400; font-size: 17px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.ck-now { position: relative; padding-left: 14px; }
+.clock b { font-weight: 400; font-size: 16px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ck-now { position: relative; padding-left: 14px; flex-shrink: 0; }
 .ck-now i { position: absolute; left: 0; top: 7px; width: 8px; height: 8px; background: var(--ink-3); opacity: .35; }
 .clock.run .ck-now i { background: var(--yellow); opacity: 1; box-shadow: 0 0 0 1px var(--ink); animation: ckpulse 1.2s ease-in-out infinite; }
-.ck-all { margin-left: auto; text-align: right; }
-.ck-add { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: 100%; padding-top: 8px; border-top: 1px dashed var(--rule, var(--ink-3)); }
+.ck-all { margin-left: auto; text-align: right; flex-shrink: 0; }
+.ck-add { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: 100%; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--rule, var(--ink-3)); }
 .ck-add label { width: 100%; margin: 0; }
 .ck-add input { flex: 1; min-width: 110px; max-width: 160px; padding: 8px 10px; font: 400 14px var(--mono); background: var(--sheet); color: var(--ink); border: 1px solid var(--ink); }
 .ck-add input.bad { border-color: var(--red); outline: 1px solid var(--red); }

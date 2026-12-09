@@ -508,10 +508,12 @@ function clockHTML(subj) {
   const open = ui.clockAdd === subj;
   const iso = isoDay(new Date());
   return `<div class="clock ${run ? "run" : ""} ${open ? "add-open" : ""}" data-clk="${subj}">
-      <button class="btn sm" type="button" data-clock="${subj}">${run ? "Pause" : "Start"}</button>
-      <button class="btn sm ghost" type="button" data-clockadd="${subj}">${open ? "Cancel" : "Log"}</button>
-      <span class="ck-now"><i></i><b data-ck="today">${fmtHMS(liveSecs(subj, iso))}</b><small>today</small></span>
-      <span class="ck-all"><b data-ck="total">${fmtHMS(totalSecs(subj))}</b><small>total</small></span>
+      <div class="ck-main">
+        <button class="btn sm" type="button" data-clock="${subj}">${run ? "Pause" : "Start"}</button>
+        <button class="btn sm ghost" type="button" data-clockadd="${subj}">${open ? "Cancel" : "Log"}</button>
+        <span class="ck-now"><i></i><b data-ck="today">${fmtHMS(liveSecs(subj, iso))}</b><small>today</small></span>
+        <span class="ck-all"><b data-ck="total">${fmtHMS(totalSecs(subj))}</b><small>total</small></span>
+      </div>
       ${open ? `<form class="ck-add" data-clockform="${subj}">
         <label class="eyebrow" for="ckAdd-${subj}">Add minutes</label>
         <input id="ckAdd-${subj}" type="text" inputmode="numeric" placeholder="45 or 1:30" autocomplete="off" aria-label="Minutes to add">
